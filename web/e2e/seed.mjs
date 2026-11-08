@@ -51,7 +51,7 @@ const p = me.today.split('-').map(Number);
 const month = `${p[0]}-${pad(p[1])}`;
 const year = p[0];
 
-const uuid = () => crypto.randomUUID();
+const uuid = () => globalThis.crypto.randomUUID();
 const ops = [];
 
 // —— 日 ——
