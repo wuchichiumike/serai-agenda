@@ -128,7 +128,7 @@ export type Project = {
   items: ProjectItem[][];
 };
 
-/** This Year 只读统计（docs/02 §4，D15） */
+/** This Year 只读统计（docs/02 §4，D15；docs/05 stats.ts） */
 export type YearStats = {
   /** 有非空标题的书数 */
   books: number;
@@ -138,6 +138,10 @@ export type YearStats = {
   cities: number;
   /** 同上，城市列表 */
   cityList: string[];
+  /** 心愿清单已实现条数 */
+  wishDone: number;
+  /** 心愿清单非空条数 */
+  wishFilled: number;
 };
 
 export type YearView = {

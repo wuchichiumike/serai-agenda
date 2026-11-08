@@ -11,7 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@serai-agenda/shared": "workspace:*"
+    "@serai-agenda/shared": "workspace:*",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

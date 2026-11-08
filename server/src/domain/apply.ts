@@ -1,0 +1,159 @@
+/**
+ * 统一写入协议 applyOps（docs/03 §3、docs/05 domain/apply.ts）。
+ * 所有写入（网页、网站 agent、dsh 插件、撤销恢复）都走这里，没有例外（D4）。
+ */
+
+import { randomUUID } from 'node:crypto';
+import {
+  SUMMARY_MAX_LEN,
+  parseOps,
+  todayYmd,
+  type Op,
+  type OpPreview,
+} from '@serai-agenda/shared';
+import type { AppCtx } from '../ctx.js';
+import { tx } from '../db/tx.js';
+import { coalesceSummary, findCoalesceTarget, type ApplyMeta } from './coalesce.js';
+import { preassignIds } from './ops/common.js';
+import { handlerFor } from './ops/index.js';
+import type { ApplyExtra } from './ops/types.js';
+import { fingerprint, readRow, scopesOfKey, type EntityKey, type Row } from './rows.js';
+import { summarize } from './summarize.js';
+
+export type { ApplyMeta };
+
+export type ApplyResult = {
+  changeId: string | null;
+  noop: boolean;
+  scopes: string[];
+  summary: string;
+  /** 临时序号 → 服务端生成的真实 id */
+  created: Record<string, string>;
+  preview: OpPreview[];
+};
+
+function clampSummary(s: string): string {
+  return s.length > SUMMARY_MAX_LEN ? `${s.slice(0, SUMMARY_MAX_LEN - 1)}…` : s;
+}
+
+type TxOut = {
+  changeId: string;
+  scopes: string[];
+  summary: string;
+  noop: boolean;
+};
+
+export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyResult {
+  const ops = parseOps(rawOps); // 失败抛 ZodError → 400（03 §3 步骤 1）
+  const created: Record<string, string> = {};
+  preassignIds(ops, created);
+
+  const now = ctx.clock.now();
+  const today = todayYmd(now, ctx.config.tzName);
+  const db = ctx.db;
+  let previews: OpPreview[] = [];
+
+  const out = tx(db, (): TxOut => {
+    // 3. keys = 去重 flatMap(touches)；before = 写前快照
+    const keys: EntityKey[] = [];
+    const before: Record<EntityKey, Row | null> = {};
+    const addKey = (k: EntityKey, snap?: Row | null): void => {
+      if (k in before) return;
+      before[k] = snap !== undefined ? snap : readRow(db, k);
+      keys.push(k);
+    };
+    for (const op of ops) for (const k of handlerFor(op).touches(op, db)) addKey(k);
+
+    // 4. 顺序执行：preview → apply（后一个 Op 的 preview 能看到前一个的写入）
+    previews = [];
+    for (const op of ops) {
+      const h = handlerFor(op);
+      const extra: ApplyExtra = { keys: [], before: {} };
+      previews.push(h.preview(op, db, today));
+      h.apply(op, db, now, created, extra);
+      for (const k of extra.keys) addKey(k, extra.before[k] ?? null);
+    }
+
+    // 5. 写后快照；去掉指纹相同的键（无效写）
+    const after: Record<EntityKey, Row | null> = {};
+    const changed: EntityKey[] = [];
+    for (const k of keys) {
+      const a: Row | null = readRow(db, k);
+      after[k] = a;
+      if (fingerprint(before[k] ?? null) !== fingerprint(a)) changed.push(k);
+    }
+    if (changed.length === 0) {
+      return { changeId: '', scopes: [], summary: '', noop: true };
+    }
+
+    const scopes = [
+      ...new Set(changed.flatMap((k) => scopesOfKey(k, after[k] ?? before[k] ?? null))),
+    ];
+    const afterFp: Record<EntityKey, string> = {};
+    for (const k of changed) afterFp[k] = fingerprint(after[k] ?? null);
+    const summary = clampSummary(meta.summary?.trim() || summarize(ops, previews));
+
+    // 6. 合并判断（03 §4）：命中就 UPDATE 已有 change，否则 INSERT
+    const target = findCoalesceTarget(db, ctx.clock, meta, ops);
+    if (target) {
+      let merged: Op[];
+      try {
+        merged = [...(JSON.parse(target.ops) as Op[]), ...ops];
+      } catch {
+        merged = ops;
+      }
+      db.prepare(
+        `UPDATE changes SET ops = ?, after_fp = ?, updated_at = ?, summary = ? WHERE id = ?`,
+      ).run(
+        JSON.stringify(merged),
+        JSON.stringify({ ...JSON.parse(target.after_fp), ...afterFp }),
+        now,
+        clampSummary(
+          meta.coalesceKey ? coalesceSummary(meta.coalesceKey, today) : summary,
+        ),
+        target.id,
+      );
+      return { changeId: target.id, scopes, summary, noop: false };
+    }
+
+    const changeId = randomUUID();
+    db.prepare(
+      `INSERT INTO changes(id, at, updated_at, user_id, session_id, source, summary, ops, before, after_fp, scopes, proposal_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      changeId,
+      now,
+      now,
+      meta.userId,
+      meta.sessionId ?? null,
+      meta.source,
+      summary,
+      JSON.stringify(ops),
+      JSON.stringify(Object.fromEntries(keys.map((k) => [k, before[k]]))),
+      JSON.stringify(afterFp),
+      JSON.stringify(scopes),
+      meta.proposalId ?? null,
+    );
+    return { changeId, scopes, summary, noop: false };
+  });
+
+  // 8. COMMIT 后推送
+  if (!out.noop) {
+    ctx.bus.publish({
+      type: 'change',
+      changeId: out.changeId,
+      scopes: out.scopes,
+      source: meta.source,
+      originSession: meta.sessionId,
+    });
+  }
+
+  return {
+    changeId: out.noop ? null : out.changeId,
+    noop: out.noop,
+    scopes: out.scopes,
+    summary: out.summary,
+    created,
+    preview: previews,
+  };
+}
