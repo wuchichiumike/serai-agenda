@@ -1,0 +1,40 @@
+/**
+ * Phase 4 验收补刀（captain 要点 5）：002 迁移（proposals.summary）序号执行。
+ * 模拟 v1 老库 → runMigrations 按 NNN 顺序补 002 → summary 列存在 → 幂等重放。
+ * （main.ts 的 pre-migrate 备份门：existed && pendingMigrationCount>0 → backupNow，
+ *   本测试同时钉住 pendingMigrationCount 在 v1 库上 =1 的判定。）
+ */
+
+import { mkdtempSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { currentVersion, pendingMigrationCount, runMigrations } from '../../src/db/migrate.js';
+
+const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
+
+describe('002 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
+  it('v1 老库 → 补跑 002 → proposals.summary 存在 → 重放零操作', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-mig-'));
+    const db = new DatabaseSync(path.join(dir, 'agenda.db'));
+    db.exec('PRAGMA foreign_keys=ON;');
+    // 只应用 001：模拟 Phase 4 之前的线上库（001 自带 schema_version=1）
+    db.exec(readFileSync(path.join(MIGRATIONS, '001_init.sql'), 'utf8'));
+    expect(currentVersion(db)).toBe(1);
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(1); // pre-migrate 备份门为真
+
+    const r = runMigrations(db, MIGRATIONS);
+    expect(r).toEqual({ from: 1, to: 2 });
+    const cols = db.prepare('PRAGMA table_info(proposals)').all() as { name: string }[];
+    expect(cols.map((c) => c.name)).toContain('summary');
+    expect(db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()).toEqual({ value: '2' });
+
+    // 幂等重放
+    const r2 = runMigrations(db, MIGRATIONS);
+    expect(r2).toEqual({ from: 2, to: 2 });
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(0);
+    db.close();
+  });
+});
