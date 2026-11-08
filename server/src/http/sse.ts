@@ -15,7 +15,6 @@ export type SseStream = {
 const PING_INTERVAL_MS = 25_000;
 
 export function openSse(reply: FastifyReply): SseStream {
-  const req = reply.request;
   reply.hijack();
   reply.raw.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -50,7 +49,10 @@ export function openSse(reply: FastifyReply): SseStream {
     }
   }
 
-  req.raw.on('close', cleanup);
+  // 断连检测必须挂在响应流上：Node ≥16 的 IncomingMessage 在请求体读完
+  // 就发 'close'（不是连接关闭），挂 req.raw 会把长回合（LLM）提前杀死。
+  // ServerResponse 的 'close' 在连接终止（客户端断开或 end）时触发。
+  reply.raw.on('close', cleanup);
 
   return {
     send(event: string, data: unknown): void {
