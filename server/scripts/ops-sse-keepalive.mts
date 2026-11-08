@@ -67,7 +67,10 @@ try {
 }
 const secs = Math.round((Date.now() - t0) / 1000);
 console.log(`SSE ${secs}s: pings=${pings} events=${events} 连接${secs >= DURATION ? '保持' : '断开'}`);
-if (secs >= DURATION && pings >= Math.max(1, Math.floor(DURATION / 25))) {
+// 判分线（OPS-1，qa t13）：第 N 次 ping 落在 t0+25N，截止边界上的那一次会被
+// 循环条件（Date.now() < deadline）切掉——SECONDS=300 实际只收 11 次。
+// 用 floor((DURATION-1)/25)：300s→11、120s→4、60s→2（60s 版行为不变）。
+if (secs >= DURATION && pings >= Math.max(1, Math.floor((DURATION - 1) / 25))) {
   console.log('PASS');
   process.exit(0);
 }
