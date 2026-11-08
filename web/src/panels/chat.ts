@@ -214,13 +214,10 @@ async function send(text: string): Promise<void> {
     });
     if (!botText && !msgs.some((m) => m.role === 'proposal')) upsertBot('（无回复）');
   } catch (e) {
-    // Phase 3 占位：/api/agent/* 尚未实现（Phase 4 接真接口）
     const ph =
-      e instanceof ApiError && (e.status === 404 || e.code === 'NotFound')
-        ? '网站助手将在 Phase 4 接入。现在请直接使用页面编辑，写入会自动保存。'
-        : e instanceof ApiError && e.code === 'Conflict'
-          ? '上一条回复还在进行中，稍后再试。'
-          : `发送失败：${e instanceof Error ? e.message : String(e)}`;
+      e instanceof ApiError && e.code === 'Conflict'
+        ? '上一条回复还在进行中，稍后再试。'
+        : `发送失败：${e instanceof Error ? e.message : String(e)}`;
     upsertBot(ph);
   } finally {
     typing = false;
@@ -274,10 +271,10 @@ async function apply(p: ProposalView): Promise<void> {
 async function discard(p: ProposalView): Promise<void> {
   try {
     await api.post<void>(`api/agent/proposals/${p.id}/discard`, {});
-  } catch {
-    /* 占位阶段 404：仅本地标记 */
+    p.status = 'discarded';
+  } catch (e) {
+    upsertBot(`放弃失败：${e instanceof Error ? e.message : String(e)}`);
   }
-  p.status = 'discarded';
   renderChat();
 }
 
@@ -341,7 +338,7 @@ export function mount(): void {
     if (act === 'view') showResult(p);
   });
 
-  // 状态：Phase 3 没有 /api/agent/*，失败即视为占位（rules 文案）
+  // agent 状态（Phase 4 后端已上线）；status 请求失败时防御性落到 rules 文案，保证有欢迎语
   void api
     .get<AgentStatus>('api/agent/status')
     .then((s) => {

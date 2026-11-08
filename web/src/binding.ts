@@ -754,6 +754,8 @@ async function newProject(): Promise<void> {
 async function delProject(id: string): Promise<void> {
   if (!id || !confirm('删除这个项目？')) return;
   try {
+    // 先落盘该项目在队列里的待写 Op（如标题防抖），再删除，避免 patch 落在 delete 后 404
+    await sync.flush();
     const res = await api.post<ApplyOpsResponse>('api/ops', {
       ops: [{ op: 'project.delete', id }],
     });
@@ -794,7 +796,11 @@ export function wire(root: HTMLElement): void {
       );
       if (!r) return;
       consumeGhost(el.dataset.gkey ?? '', Number(el.dataset.gslot ?? -1));
-      delete el.dataset.ghost;
+      // P3-1：清整行的 data-ghost（兄弟控件也要清），之后全行按普通行处理，
+      // 避免勾选再发同 id 的 *.add → 服务端 Conflict
+      el.closest('div[data-id]')
+        ?.querySelectorAll('[data-ghost]')
+        .forEach((n) => delete (n as HTMLElement).dataset.ghost);
       sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
       pushLocalRow(r.scope, el.dataset.tpl ?? '', el.dataset.id ?? '');
       return;
@@ -821,7 +827,10 @@ export function wire(root: HTMLElement): void {
       );
       if (!r) return;
       consumeGhost(el.dataset.gkey ?? '', Number(el.dataset.gslot ?? -1));
-      delete el.dataset.ghost;
+      // P3-1：清整行的 data-ghost（兄弟控件也要清），之后全行按普通行处理
+      el.closest('div[data-id]')
+        ?.querySelectorAll('[data-ghost]')
+        .forEach((n) => delete (n as HTMLElement).dataset.ghost);
       sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
       pushLocalRow(r.scope, el.dataset.tpl ?? '', el.dataset.id ?? '');
       el.closest('.todo')?.classList.toggle('done', el.checked);

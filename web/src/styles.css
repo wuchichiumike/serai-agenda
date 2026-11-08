@@ -262,3 +262,6 @@ input, textarea { font: inherit; color: inherit; }
 
 body.embed .brand { display: none; }
 body.embed .logout-btn { display: none; }
+
+/* P3-2（qa t7）：toast 带「撤销」按钮时必须可点；非 show 态保持 pointer-events:none 不挡页面 */
+.toast.show { pointer-events: auto; }

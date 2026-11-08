@@ -22,6 +22,7 @@ type QueueItem = {
 const queue: QueueItem[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let sending = false;
+let inflight: Promise<void> | null = null;
 let retryDelay = 1000;
 let status: Status = 'saved';
 
@@ -74,20 +75,31 @@ export function enqueue(
       // 防抖窗口内同一个 coalesceKey 只保留最后一个 Op
       queue[i] = { op, coalesceKey: opts.coalesceKey, scope: opts.scope, dueAt };
       arm();
+      setStatus('saving'); // 有未落库的编辑（含防抖等待期）
       return;
     }
   }
   queue.push({ op, coalesceKey: opts.coalesceKey, scope: opts.scope, dueAt });
   arm();
+  setStatus('saving');
 }
 
-export async function flush(opts: { keepalive?: boolean } = {}): Promise<void> {
-  if (sending || !queue.length) return;
+export function flush(opts: { keepalive?: boolean } = {}): Promise<void> {
+  if (sending && inflight) return inflight.then(() => flush(opts));
+  if (!queue.length) return Promise.resolve();
+  inflight = doFlush(opts).finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+async function doFlush(opts: { keepalive?: boolean }): Promise<void> {
   const batch = queue.splice(0, queue.length);
   const keys = [...new Set(batch.map((b) => b.coalesceKey))];
   const coalesceKey = keys.length === 1 ? keys[0] : undefined;
   sending = true;
   setStatus('saving');
+  let terminal: Status | null = null;
   try {
     const res = await api.post<ApplyOpsResponse>(
       'api/ops',
@@ -96,13 +108,13 @@ export async function flush(opts: { keepalive?: boolean } = {}): Promise<void> {
     );
     if (res.changeId) remember(res.changeId);
     retryDelay = 1000;
-    setStatus('saved');
+    terminal = 'saved';
   } catch (e) {
     const err = e instanceof ApiError ? e : null;
     if (!err || err.code === 'Network' || err.status >= 500) {
       // 网络错误：指数退避重试（1s、2s、4s，最长 30s），状态 offline
       queue.unshift(...batch);
-      setStatus('offline');
+      terminal = 'offline';
       const delay = retryDelay;
       retryDelay = Math.min(retryDelay * 2, 30000);
       if (timer) clearTimeout(timer);
@@ -111,12 +123,16 @@ export async function flush(opts: { keepalive?: boolean } = {}): Promise<void> {
     }
     if (err.status === 401) return; // agenda:unauthorized 已派发，main 会切登录页
     // 4xx：不重试；toast 服务端 message；回滚到服务端状态
-    setStatus('error');
+    terminal = 'error';
     toast(err.message || '保存失败');
     store.invalidate([...new Set(batch.map((b) => b.scope))]);
   } finally {
     sending = false;
-    arm();
+    // offline 时不 arm（重试行 dueAt 已过期会绕过指数退避），由退避定时器续发
+    if (terminal !== 'offline') arm();
+    // offline/error 优先呈现（重试行留在队列，由退避定时器续发）；
+    // saved 时若期间又有新编辑入队，则继续显示 saving
+    if (terminal) setStatus(terminal === 'saved' && queue.length ? 'saving' : terminal);
   }
 }
 
