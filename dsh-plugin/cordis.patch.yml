@@ -1,0 +1,13 @@
+# dsh-serai-agenda bundle patch：把插件挂载进 profile 的宿主组合。
+# 插件把 agenda_* 工具注册进共享 tools 注册表、把用法说明注册进系统提示，
+# 因此不需要 realm。
+#
+# 安装：`dsh plugin --profile desktop add /Users/mikewu/Desktop/serai-agenda/dsh-plugin`
+# （本地路径经 pnpm 安装进 profile，并加入 dsh.profile.bundles 列表。）
+- insert:
+    - id: serai-agenda
+      name: dsh-serai-agenda
+      config:
+        baseUrl: http://127.0.0.1:8080
+        credentialsFile: /Users/mikewu/Desktop/serai-agenda/.env
+        confirmWrites: false
