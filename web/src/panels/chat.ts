@@ -1,0 +1,381 @@
+/**
+ * 右侧对话面板（docs/06 §7）。替换 prototype 的 mock agent。
+ * Phase 4：接真实 /api/agent/*（SSE 消息流 + 提案应用/放弃/撤销/过期态）。
+ */
+
+import type {
+  AgentStatus,
+  ChatMessage,
+  ConversationDetail,
+  OpPreview,
+  ProposalView,
+} from '@serai-agenda/shared/views';
+import * as api from '../api.js';
+import { ApiError } from '../api.js';
+import { undoChange } from '../binding.js';
+import * as embed from '../embed.js';
+import * as router from '../router.js';
+import * as store from '../store.js';
+import { esc } from '../ui/widgets.js';
+
+type Msg =
+  | { role: 'user'; text: string }
+  | { role: 'bot'; text: string }
+  | { role: 'proposal'; proposal: ProposalView };
+
+const msgs: Msg[] = [];
+let typing = false;
+let mode: AgentStatus['mode'] = 'rules';
+let modelName: string | undefined;
+let convId: string | null = null;
+
+const CONV_KEY = 'sa.conv';
+
+function viewContext(): { name: string; date: string } {
+  const r = router.currentRoute();
+  return { name: r.view, date: r.date ?? store.me()?.today ?? '' };
+}
+
+/* —— 提案卡片渲染（沿用 prototype 的 .msg / .proposal 样式和 opHtml 结构）—— */
+
+const OP_TAG: Record<OpPreview['kind'], [string, string]> = {
+  add: ['add', '新增'],
+  mod: ['mod', '修改'],
+  del: ['del', '删除'],
+  move: ['mod', '移动'],
+  todo: ['add', '待办'],
+};
+
+function opHtml(o: OpPreview): string {
+  const [cls, name] = OP_TAG[o.kind];
+  const body = [
+    `<span class="muted">${esc(o.label)}</span>`,
+    o.before !== undefined || o.after !== undefined
+      ? `${o.before ? `<span class="old">${esc(o.before)}</span> → ` : ''}${esc(o.after ?? '')}`
+      : '',
+    o.warn ? `<br><span class="muted">${esc(o.warn)}</span>` : '',
+  ].join('');
+  return `<div class="op"><span class="tag ${cls}">${name}</span><div>${body}</div></div>`;
+}
+
+const STATUS_TEXT: Record<ProposalView['status'], string> = {
+  pending: '待确认',
+  applied: '已应用',
+  discarded: '已放弃',
+  undone: '已撤销',
+  stale: '已过期',
+};
+
+function renderMessage(m: Msg): string {
+  if (m.role === 'user') return `<div class="msg user">${esc(m.text)}</div>`;
+  if (m.role === 'bot') return `<div class="msg bot">${esc(m.text)}</div>`;
+  const p = m.proposal;
+  const st = p.status;
+  const actions =
+    st === 'pending'
+      ? `<button class="ghost small" data-chat="discard" data-id="${p.id}">放弃</button><button class="primary small" data-chat="apply" data-id="${p.id}">应用</button>`
+      : st === 'applied'
+        ? `<button class="ghost small" data-chat="view" data-id="${p.id}">查看</button><button class="ghost small" data-chat="undo" data-id="${p.id}">撤销</button>`
+        : '';
+  return `<div class="proposal ${st}">
+    <div class="ph"><span>变更提案 · ${p.preview.length} 项</span><span>${STATUS_TEXT[st]}</span></div>
+    ${p.preview.map(opHtml).join('')}
+    ${st === 'stale' ? '<div class="pa"><span class="stale-hint">数据已变化，请重新描述</span></div>' : ''}
+    <div class="pa">${actions}</div>
+  </div>`;
+}
+
+function renderChat(): void {
+  const body = document.getElementById('chatBody');
+  if (!body) return;
+  body.innerHTML =
+    msgs.map(renderMessage).join('') +
+    (typing ? '<div class="typing">助手正在思考…</div>' : '');
+  body.scrollTop = body.scrollHeight;
+}
+
+/* —— SSE 逐事件解析（不能用 EventSource，它只支持 GET）—— */
+
+export async function readSse(
+  res: Response,
+  on: (event: string, data: unknown) => void,
+): Promise<void> {
+  const reader = res.body?.getReader();
+  if (!reader) return;
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    for (;;) {
+      const i = buf.indexOf('\n\n');
+      if (i < 0) break;
+      const block = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      let event = 'message';
+      const dataLines: string[] = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith(':')) continue; // 注释（ping 保活）
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) continue;
+      try {
+        on(event, JSON.parse(dataLines.join('\n')) as unknown);
+      } catch {
+        /* 非 JSON data，忽略 */
+      }
+    }
+  }
+}
+
+/* —— 会话与发送 —— */
+
+async function ensureConv(): Promise<string> {
+  if (convId) return convId;
+  const stored = localStorage.getItem(CONV_KEY);
+  if (stored) {
+    convId = stored;
+    try {
+      const detail = await api.get<ConversationDetail>(
+        `api/agent/conversations/${stored}`,
+      );
+      msgs.length = 0;
+      // 按消息顺序内嵌提案卡片（assistant.meta.proposalId 关联）
+      const byId = new Map(detail.proposals.map((p) => [p.id, p]));
+      const placed = new Set<string>();
+      for (const m of detail.messages as ChatMessage[]) {
+        msgs.push(
+          m.role === 'user'
+            ? { role: 'user', text: m.content }
+            : { role: 'bot', text: m.content },
+        );
+        const pid = m.meta?.proposalId;
+        if (pid) {
+          const p = byId.get(pid);
+          if (p) {
+            msgs.push({ role: 'proposal', proposal: p });
+            placed.add(pid);
+          }
+        }
+      }
+      for (const p of detail.proposals)
+        if (!placed.has(p.id)) msgs.push({ role: 'proposal', proposal: p });
+      renderChat();
+      return stored;
+    } catch {
+      // 会话已失效：新建
+    }
+  }
+  const created = await api.post<{ id: string }>('api/agent/conversations', {});
+  convId = created.id;
+  localStorage.setItem(CONV_KEY, created.id);
+  return created.id;
+}
+
+function findProposal(id: string): ProposalView | null {
+  for (const m of msgs)
+    if (m.role === 'proposal' && m.proposal.id === id) return m.proposal;
+  return null;
+}
+
+async function send(text: string): Promise<void> {
+  text = text.trim();
+  if (!text) return;
+  msgs.push({ role: 'user', text });
+  typing = true;
+  renderChat();
+  let botText = '';
+  try {
+    const id = await ensureConv();
+    const res = await api.postStream(`api/agent/conversations/${id}/messages`, {
+      text,
+      view: viewContext(),
+    });
+    await readSse(res, (event, data) => {
+      if (event === 'delta') {
+        botText += String((data as { text: string }).text ?? '');
+        upsertBot(botText);
+      } else if (event === 'tool') {
+        const d = data as { name: string; status: string };
+        if (d.status === 'start') upsertBot(`${botText}\n正在查询日程…`.trim());
+      } else if (event === 'proposal') {
+        msgs.push({ role: 'proposal', proposal: data as ProposalView });
+        renderChat();
+      } else if (event === 'error') {
+        const d = data as { code: string; message: string };
+        if (d.code === 'ProposalStale') markStale();
+        else {
+          botText = botText || d.message || '出错了';
+          upsertBot(botText);
+        }
+      }
+    });
+    if (!botText && !msgs.some((m) => m.role === 'proposal')) upsertBot('（无回复）');
+  } catch (e) {
+    // Phase 3 占位：/api/agent/* 尚未实现（Phase 4 接真接口）
+    const ph =
+      e instanceof ApiError && (e.status === 404 || e.code === 'NotFound')
+        ? '网站助手将在 Phase 4 接入。现在请直接使用页面编辑，写入会自动保存。'
+        : e instanceof ApiError && e.code === 'Conflict'
+          ? '上一条回复还在进行中，稍后再试。'
+          : `发送失败：${e instanceof Error ? e.message : String(e)}`;
+    upsertBot(ph);
+  } finally {
+    typing = false;
+    renderChat();
+  }
+}
+
+function upsertBot(text: string): void {
+  const last = msgs[msgs.length - 1];
+  if (last && last.role === 'bot') last.text = text;
+  else msgs.push({ role: 'bot', text });
+  renderChat();
+}
+
+function markStale(): void {
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i];
+    if (m && m.role === 'proposal' && m.proposal.status === 'pending') {
+      msgs[i] = { role: 'proposal', proposal: { ...m.proposal, status: 'stale' } };
+    }
+  }
+}
+
+async function apply(p: ProposalView): Promise<void> {
+  try {
+    const res = await api.post<{ changeId: string; scopes: string[] }>(
+      `api/agent/proposals/${p.id}/apply`,
+      {},
+    );
+    p.status = 'applied';
+    p.changeId = res.changeId;
+    store.invalidate(res.scopes);
+    renderChat();
+    // 跳转到受影响的那一天，并让对应行闪烁（prototype 的 goDay）
+    const dayScope = res.scopes.find((s) => s.startsWith('day:'));
+    if (dayScope) {
+      const hours = p.preview
+        .map((o) => /(\d{1,2}):00/.exec(o.label)?.[1])
+        .filter((x): x is string => !!x)
+        .map(Number);
+      router.goDay(dayScope.slice(4), hours);
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'ProposalStale') {
+      p.status = 'stale';
+    }
+    renderChat();
+  }
+}
+
+async function discard(p: ProposalView): Promise<void> {
+  try {
+    await api.post<void>(`api/agent/proposals/${p.id}/discard`, {});
+  } catch {
+    /* 占位阶段 404：仅本地标记 */
+  }
+  p.status = 'discarded';
+  renderChat();
+}
+
+async function undo(p: ProposalView): Promise<void> {
+  if (!p.changeId) return;
+  await undoChange(p.changeId);
+  p.status = 'undone';
+  renderChat();
+}
+
+function showResult(p: ProposalView): void {
+  const hit = p.preview
+    .map((o) => /(\d{4})-(\d{2})-(\d{2})/.exec(o.label))
+    .find(Boolean);
+  if (hit) router.goDay(`${hit[1]}-${hit[2]}-${hit[3]}`);
+}
+
+/* —— 挂载 —— */
+
+const CHIPS = [
+  '明天下午4点和导师开会',
+  '把今天9点的事移到10点',
+  '牙医预约推迟一小时',
+  '明天有什么安排',
+  '后天哪里有空',
+  '加个待办：买打印纸',
+];
+
+export function mount(): void {
+  const chips = document.getElementById('chips');
+  if (chips) {
+    chips.innerHTML = CHIPS.map((c) => `<button>${esc(c)}</button>`).join('');
+    chips.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (b && chips.contains(b)) void send(b.textContent ?? '');
+    });
+  }
+  const form = document.getElementById('chatForm') as HTMLFormElement | null;
+  const text = document.getElementById('chatText') as HTMLTextAreaElement | null;
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!text) return;
+    void send(text.value);
+    text.value = '';
+  });
+  text?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form?.requestSubmit();
+    }
+  });
+  document.getElementById('chatBody')?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-chat]');
+    if (!b) return;
+    const p = findProposal(b.dataset.id ?? '');
+    if (!p) return;
+    const act = b.dataset.chat;
+    if (act === 'apply') void apply(p);
+    if (act === 'discard') void discard(p);
+    if (act === 'undo') void undo(p);
+    if (act === 'view') showResult(p);
+  });
+
+  // 状态：Phase 3 没有 /api/agent/*，失败即视为占位（rules 文案）
+  void api
+    .get<AgentStatus>('api/agent/status')
+    .then((s) => {
+      mode = s.mode;
+      modelName = s.model;
+      greet();
+    })
+    .catch(() => {
+      mode = 'rules';
+      greet();
+    });
+
+  if (embed.isEmbed()) setOpen(false);
+}
+
+function greet(): void {
+  if (msgs.length) return;
+  const intro =
+    mode === 'llm'
+      ? `你好，我是日程助手（${modelName ?? 'LLM'}）。我可以帮你增删改日程。\n每次修改都会先生成「变更提案」，你确认后才会写入，写入后也可以撤销。`
+      : '你好，我可以帮你增删改日程。\n每次修改都会先生成「变更提案」，你确认后才会写入，写入后也可以撤销。\n\n（当前未配置 LLM，使用规则解析。）';
+  msgs.push({ role: 'bot', text: intro });
+  renderChat();
+}
+
+/* —— 开合 —— */
+
+let open = true;
+
+export function setOpen(v: boolean): void {
+  open = v;
+  document.getElementById('app')?.classList.toggle('chat-open', v);
+}
+
+export function toggleOpen(): void {
+  setOpen(!open);
+}

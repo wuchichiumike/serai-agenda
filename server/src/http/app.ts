@@ -18,6 +18,7 @@ import { registerOpsRoutes } from '../routes/ops.js';
 import { registerChangesRoutes } from '../routes/changes.js';
 import { registerEventsRoutes } from '../routes/events.js';
 import { registerExportRoutes } from '../routes/export.js';
+import { registerAgentRoutes } from '../routes/agent.js';
 import { registerStaticRoutes } from '../routes/static.js';
 
 export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
@@ -84,6 +85,7 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
   registerChangesRoutes(app, ctx);
   registerEventsRoutes(app, ctx);
   registerExportRoutes(app, ctx);
+  registerAgentRoutes(app, ctx);
   registerStaticRoutes(app, ctx);
 
   return app;
