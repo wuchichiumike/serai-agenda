@@ -27,3 +27,4 @@ deploy/cloudflared.yml
 
 # 截图脚本的临时数据库目录
 web/e2e/.tmp-shots-db/
+test-results/
