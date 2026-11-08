@@ -1,0 +1,90 @@
+/**
+ * 最近修改（docs/06 §7）：路由 #/activity。
+ * GET /api/changes?limit=30，滚到底用 before 加载更多；
+ * 每行：时间、来源徽章、summary，可撤销的带「撤销」按钮。
+ */
+
+import type { ChangeBrief, ChangeSource } from '@serai-agenda/shared/views';
+import * as api from '../api.js';
+import { errMsg, undoChange } from '../binding.js';
+import { toast } from '../ui/toast.js';
+import { esc } from '../ui/widgets.js';
+
+const PAGE = 30;
+let items: ChangeBrief[] = [];
+let hasMore = true;
+let loading = false;
+let bound = false;
+
+const SRC_LABEL: Record<ChangeSource, string> = {
+  web: '网页',
+  'web-agent': '网站助手',
+  dsh: 'dsh',
+  api: 'API',
+  undo: '撤销',
+};
+
+function fmtTime(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function rowHtml(c: ChangeBrief): string {
+  return `<div class="activity-row">
+    <time>${fmtTime(c.at)}</time>
+    <span class="src-badge ${c.source}">${SRC_LABEL[c.source] ?? c.source}</span>
+    <span class="sm">${esc(c.summary)}</span>
+    ${c.undoneBy ? '<span class="muted">已撤销</span>' : c.undoable ? `<button class="ghost small" data-act="undo-change" data-id="${c.id}">撤销</button>` : ''}
+  </div>`;
+}
+
+function rowsHtml(): string {
+  return items.map(rowHtml).join('');
+}
+
+export async function render(): Promise<string> {
+  items = [];
+  hasMore = true;
+  const res = await api.get<{ items: ChangeBrief[] }>(`api/changes?limit=${PAGE}`);
+  items = res.items;
+  hasMore = items.length >= PAGE;
+  if (!items.length)
+    return '<div class="sheet muted">还没有修改记录。在页面上编辑任何内容后，这里会按时间倒序列出全部变更。</div>';
+  return `<div class="sheet" id="activityList" style="padding:8px 20px">${rowsHtml()}${hasMore ? '<div class="muted" style="text-align:center;padding:8px">向下滚动加载更多…</div>' : ''}</div>`;
+}
+
+/** 渲染后挂滚动加载（main.ts 调用） */
+export function afterRender(root: HTMLElement): void {
+  const scroller = root.closest('.view') ?? root;
+  if (bound) return;
+  bound = true;
+  scroller.addEventListener('scroll', () => {
+    if (!hasMore || loading) return;
+    if (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 80) return;
+    loading = true;
+    const last = items[items.length - 1];
+    if (!last) {
+      loading = false;
+      return;
+    }
+    void api
+      .get<{ items: ChangeBrief[] }>(`api/changes?limit=${PAGE}&before=${last.id}`)
+      .then((res) => {
+        if (res.items.length < PAGE) hasMore = false;
+        items = items.concat(res.items);
+        const list = document.getElementById('activityList');
+        if (list)
+          list.innerHTML = `${rowsHtml()}${hasMore ? '<div class="muted" style="text-align:center;padding:8px">向下滚动加载更多…</div>' : ''}`;
+      })
+      .catch((e: unknown) => {
+        toast(errMsg(e));
+      })
+      .finally(() => {
+        loading = false;
+      });
+  });
+}
+
+/** 撤销按钮入口（binding 的 data-act="undo-change" 已接） */
+export { undoChange };

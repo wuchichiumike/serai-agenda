@@ -1,0 +1,983 @@
+/**
+ * 控件 → Op 的映射与事件委托（docs/06 §4、§5）。
+ * data-bind 格式 `<kind>:<args>`；toOp 生成 Op + coalesceKey + scope。
+ * coalesceKey 与 docs/06 §4 表一致（= 服务端 domain/coalesce.ts 的字段键，
+ * 如 `slots:2026-11-09/9`、`days:2026-11-09#grid`、`todos:<id>#text`）。
+ */
+
+import type { Op } from '@serai-agenda/shared/ops';
+import type {
+  ApplyOpsResponse,
+  DayView,
+  ListItem,
+  MonthView,
+  Project,
+  ProjectBrief,
+  UndoResponse,
+  YearView,
+} from '@serai-agenda/shared/views';
+import * as api from './api.js';
+import { ApiError } from './api.js';
+import { consumeGhost } from './ghost.js';
+import * as router from './router.js';
+import * as store from './store.js';
+import * as sync from './sync.js';
+import { toast } from './ui/toast.js';
+
+export type BindResult = { op: Op; coalesceKey?: string; scope: string };
+
+/** 有 crypto.randomUUID 就用它；非安全上下文下用 getRandomValues 拼 v4（docs/06 §4） */
+export function uuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  b[6] = ((b[6] as number) & 0x0f) | 0x40;
+  b[8] = ((b[8] as number) & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const str = (v: unknown): string => String(v ?? '');
+const iconValue = (v: unknown): number | null =>
+  v === null || v === undefined ? null : Number(v);
+const ctxScope = (current: unknown): string =>
+  typeof current === 'object' && current !== null
+    ? String((current as { scope?: unknown }).scope ?? '')
+    : '';
+
+/** bind 最后一段（字段名） */
+export function fieldOf(bind: string): string {
+  return bind.split(':').pop() ?? '';
+}
+
+/** 控件 → Op（docs/06 §4 表逐行）。current 传 { scope } 提供行级缓存 scope。 */
+export function toOp(
+  bind: string,
+  value: unknown,
+  current?: unknown,
+): BindResult | null {
+  const p = bind.split(':');
+  const kind = p[0] ?? '';
+  switch (kind) {
+    case 'slot': {
+      const date = p[1];
+      const hour = Number(p[2]);
+      if (!date || !Number.isInteger(hour)) return null;
+      return {
+        op: { op: 'slot.set', date, hour, text: str(value) },
+        coalesceKey: `slots:${date}/${hour}`,
+        scope: `day:${date}`,
+      };
+    }
+    case 'day': {
+      const date = p[1];
+      const field = p[2];
+      if (!date || !field) return null;
+      if (field === 'grid')
+        return {
+          op: { op: 'day.patch', date, grid: str(value) },
+          coalesceKey: `days:${date}#grid`,
+          scope: `day:${date}`,
+        };
+      if (field === 'summary')
+        return {
+          op: { op: 'day.patch', date, summary: str(value) },
+          coalesceKey: `days:${date}#summary`,
+          scope: `day:${date}`,
+        };
+      if (field === 'mood')
+        return {
+          op: { op: 'day.patch', date, mood: iconValue(value) },
+          scope: `day:${date}`,
+        };
+      if (field === 'weather')
+        return {
+          op: { op: 'day.patch', date, weather: iconValue(value) },
+          scope: `day:${date}`,
+        };
+      return null;
+    }
+    case 'todo': {
+      const id = p[1];
+      const field = p[2];
+      if (!id || !field) return null;
+      const scope = ctxScope(current);
+      if (field === 'text')
+        return {
+          op: { op: 'todo.patch', id, text: str(value) },
+          coalesceKey: `todos:${id}#text`,
+          scope,
+        };
+      if (field === 'done')
+        return {
+          op: { op: 'todo.patch', id, done: value === true },
+          coalesceKey: `todos:${id}#done`,
+          scope,
+        };
+      return null;
+    }
+    case 'habit': {
+      const month = p[1];
+      const idx = Number(p[2]);
+      const field = p[3];
+      if (!month || (idx !== 0 && idx !== 1) || field !== 'name') return null;
+      return {
+        op: { op: 'habit.patch', month, idx, name: str(value) },
+        coalesceKey: `habits:${month}/${idx}#name`,
+        scope: `month:${month}`,
+      };
+    }
+    case 'habit-check': {
+      const month = p[1];
+      const idx = Number(p[2]);
+      const day = Number(p[3]);
+      if (!month || (idx !== 0 && idx !== 1) || !Number.isInteger(day)) return null;
+      return {
+        op: { op: 'habit.check', month, idx, day, checked: value === true },
+        scope: `month:${month}`,
+      };
+    }
+    case 'month': {
+      const month = p[1];
+      const field = p[2];
+      if (!month || !field) return null;
+      if (field === 'rate')
+        return {
+          op: { op: 'month.patch', month, rate: Number(value) },
+          coalesceKey: `months:${month}#rate`,
+          scope: `month:${month}`,
+        };
+      if (field === 'income' || field === 'expense' || field === 'balance' || field === 'saving')
+        return {
+          op: {
+            op: 'month.patch',
+            month,
+            [field]: str(value),
+          } as Op,
+          coalesceKey: `months:${month}#${field}`,
+          scope: `month:${month}`,
+        };
+      return null;
+    }
+    case 'list': {
+      const id = p[1];
+      const field = p[2];
+      if (!id || !field) return null;
+      const scope = ctxScope(current);
+      if (field === 'text')
+        return {
+          op: { op: 'list.patch', id, text: str(value) },
+          coalesceKey: `list_items:${id}#text`,
+          scope,
+        };
+      if (field === 'city')
+        return {
+          op: { op: 'list.patch', id, city: str(value) },
+          coalesceKey: `list_items:${id}#city`,
+          scope,
+        };
+      if (field === 'done')
+        return {
+          op: { op: 'list.patch', id, done: value === true },
+          coalesceKey: `list_items:${id}#done`,
+          scope,
+        };
+      return null;
+    }
+    case 'reading': {
+      const id = p[1];
+      const field = p[2];
+      if (!id || !field) return null;
+      const scope = ctxScope(current);
+      if (field === 'rate')
+        return {
+          op: { op: 'reading.patch', id, rate: Number(value) },
+          coalesceKey: `readings:${id}#rate`,
+          scope,
+        };
+      if (field === 'title' || field === 'author' || field === 'note')
+        return {
+          op: {
+            op: 'reading.patch',
+            id,
+            [field]: str(value),
+          } as Op,
+          coalesceKey: `readings:${id}#${field}`,
+          scope,
+        };
+      return null;
+    }
+    case 'movie': {
+      const id = p[1];
+      const field = p[2];
+      if (!id || !field) return null;
+      const scope = ctxScope(current);
+      if (field === 'rate')
+        return {
+          op: { op: 'movie.patch', id, rate: Number(value) },
+          coalesceKey: `movies:${id}#rate`,
+          scope,
+        };
+      if (field === 'title')
+        return {
+          op: { op: 'movie.patch', id, title: str(value) },
+          coalesceKey: `movies:${id}#title`,
+          scope,
+        };
+      return null;
+    }
+    case 'year': {
+      const y = Number(p[1]);
+      const field = p[2];
+      if (!Number.isInteger(y) || !field) return null;
+      if (field === 'planRate' || field === 'momentsRate')
+        return {
+          op: {
+            op: 'year.patch',
+            year: y,
+            [field]: Number(value),
+          } as Op,
+          coalesceKey: `years:${y}#${field}`,
+          scope: `year:${y}`,
+        };
+      if (field === 'notes' || field === 'sentence' || field === 'moments')
+        return {
+          op: {
+            op: 'year.patch',
+            year: y,
+            [field]: str(value),
+          } as Op,
+          coalesceKey: `years:${y}#${field}`,
+          scope: `year:${y}`,
+        };
+      return null;
+    }
+    case 'project': {
+      const id = p[1];
+      const field = p[2];
+      if (!id || !field) return null;
+      if (field === 'week') {
+        const i = Number(p[3]);
+        if (!Number.isInteger(i) || i < 0 || i > 6) return null;
+        return {
+          op: { op: 'project.patch', id, weekMask: Number(value) },
+          coalesceKey: `projects:${id}#weekMask`,
+          scope: `project:${id}`,
+        };
+      }
+      if (field === 'title' || field === 'goals' || field === 'summary')
+        return {
+          op: {
+            op: 'project.patch',
+            id,
+            [field]: str(value),
+          } as Op,
+          coalesceKey: `projects:${id}#${field}`,
+          scope: `project:${id}`,
+        };
+      if (field === 'priority') {
+        const v = str(value);
+        if (v !== 'A' && v !== 'B' && v !== 'C') return null;
+        return {
+          op: { op: 'project.patch', id, priority: v },
+          coalesceKey: `projects:${id}#priority`,
+          scope: `project:${id}`,
+        };
+      }
+      if (field === 'date') {
+        const d = str(value);
+        return {
+          op: { op: 'project.patch', id, date: d === '' ? null : d },
+          coalesceKey: `projects:${id}#date`,
+          scope: `project:${id}`,
+        };
+      }
+      if (field === 'mood')
+        return {
+          op: { op: 'project.patch', id, mood: iconValue(value) },
+          scope: `project:${id}`,
+        };
+      return null;
+    }
+    case 'pitem': {
+      const id = p[1];
+      const grp = Number(p[2]);
+      const idx = Number(p[3]);
+      const field = p[4];
+      if (!id || (grp !== 0 && grp !== 1 && grp !== 2)) return null;
+      if (!Number.isInteger(idx) || idx < 0 || idx > 4 || !field) return null;
+      const g = grp as 0 | 1 | 2;
+      const i = idx as 0 | 1 | 2 | 3 | 4;
+      if (field === 'text')
+        return {
+          op: { op: 'project.item', projectId: id, grp: g, idx: i, text: str(value) },
+          coalesceKey: `project_items:${id}/${g}/${i}#text`,
+          scope: `project:${id}`,
+        };
+      if (field === 'done')
+        return {
+          op: { op: 'project.item', projectId: id, grp: g, idx: i, done: value === true },
+          coalesceKey: `project_items:${id}/${g}/${i}#done`,
+          scope: `project:${id}`,
+        };
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 新增行（占位行首次输入 / ＋添加）；ctx：todo=月份，其它=年份 */
+export function addOp(
+  tpl: string,
+  ctx: string,
+  id: string,
+  field?: string,
+  value?: unknown,
+): BindResult | null {
+  switch (tpl) {
+    case 'todo':
+      return {
+        op: {
+          op: 'todo.add',
+          id,
+          month: ctx,
+          text: field === 'text' ? str(value) : '',
+          done: field === 'done' ? true : false,
+        },
+        scope: `month:${ctx}`,
+      };
+    case 'wish':
+    case 'shopping':
+      return {
+        op: {
+          op: 'list.add',
+          id,
+          year: Number(ctx),
+          list: tpl,
+          text: field === 'text' ? str(value) : '',
+          done: field === 'done' ? true : false,
+        },
+        scope: `year:${ctx}`,
+      };
+    case 'travel': {
+      const base = { op: 'list.add' as const, id, year: Number(ctx), list: 'travel' as const };
+      const op: Op =
+        field === 'city'
+          ? { ...base, city: str(value) }
+          : field === 'text'
+            ? { ...base, text: str(value) }
+            : field === 'done'
+              ? { ...base, done: true }
+              : { ...base, city: '', text: '' };
+      return { op, scope: `year:${ctx}` };
+    }
+    case 'reading': {
+      const base = { op: 'reading.add' as const, id, year: Number(ctx) };
+      const op: Op =
+        field === 'author'
+          ? { ...base, author: str(value) }
+          : field === 'note'
+            ? { ...base, note: str(value) }
+            : field === 'rate'
+              ? { ...base, rate: Number(value) }
+              : { ...base, title: str(value ?? '') };
+      return { op, scope: `year:${ctx}` };
+    }
+    case 'movie': {
+      const op: Op =
+        field === 'rate'
+          ? { op: 'movie.add', id, year: Number(ctx), rate: Number(value) }
+          : { op: 'movie.add', id, year: Number(ctx), title: str(value ?? '') };
+      return { op, scope: `year:${ctx}` };
+    }
+    default:
+      return null;
+  }
+}
+
+/** 删除行；ctx：todo=月份，其它=年份 */
+export function delOp(tpl: string, ctx: string, id: string): BindResult | null {
+  switch (tpl) {
+    case 'todo':
+      return { op: { op: 'todo.delete', id }, scope: `month:${ctx}` };
+    case 'wish':
+    case 'shopping':
+    case 'travel':
+      return { op: { op: 'list.delete', id }, scope: `year:${ctx}` };
+    case 'reading':
+      return { op: { op: 'reading.delete', id }, scope: `year:${ctx}` };
+    case 'movie':
+      return { op: { op: 'movie.delete', id }, scope: `year:${ctx}` };
+    default:
+      return null;
+  }
+}
+
+/** 行级新增写入本地缓存（乐观更新） */
+export function pushLocalRow(scope: string, tpl: string, id: string): void {
+  if (scope.startsWith('month:')) {
+    const month = scope.slice(6);
+    store.patchLocal<MonthView>(scope, (m) => {
+      if (tpl === 'todo')
+        m.todos.push({
+          id,
+          month,
+          text: '',
+          done: false,
+          position: m.todos.length + 1,
+        });
+    });
+    return;
+  }
+  if (scope.startsWith('year:')) {
+    const year = Number(scope.slice(5));
+    store.patchLocal<YearView>(scope, (y) => {
+      if (tpl === 'wish' || tpl === 'shopping')
+        y[tpl].push({
+          id,
+          year,
+          list: tpl,
+          text: '',
+          city: '',
+          done: false,
+          position: y[tpl].length + 1,
+        });
+      if (tpl === 'travel')
+        y.travel.push({
+          id,
+          year,
+          list: 'travel',
+          text: '',
+          city: '',
+          done: false,
+          position: y.travel.length + 1,
+        });
+      if (tpl === 'reading')
+        y.readings.push({
+          id,
+          year,
+          title: '',
+          author: '',
+          rate: 0,
+          note: '',
+          position: y.readings.length + 1,
+        });
+      if (tpl === 'movie')
+        y.movies.push({
+          id,
+          year,
+          title: '',
+          rate: 0,
+          position: y.movies.length + 1,
+        });
+    });
+    return;
+  }
+  if (scope === 'projects') {
+    store.patchLocal<ProjectBrief[]>('projects', (list) => {
+      list.push({
+        id,
+        title: '',
+        priority: 'B',
+        date: null,
+        doneCount: 0,
+        filledCount: 0,
+      });
+    });
+  }
+}
+
+function removeLocalRow(scope: string, tpl: string, id: string): void {
+  if (scope.startsWith('month:')) {
+    store.patchLocal<MonthView>(scope, (m) => {
+      m.todos = m.todos.filter((t) => t.id !== id);
+    });
+    return;
+  }
+  if (scope.startsWith('year:')) {
+    store.patchLocal<YearView>(scope, (y) => {
+      const drop = <T extends { id: string }>(l: T[]): T[] => l.filter((x) => x.id !== id);
+      if (tpl === 'wish') y.wish = drop(y.wish);
+      if (tpl === 'travel') y.travel = drop(y.travel);
+      if (tpl === 'shopping') y.shopping = drop(y.shopping);
+      if (tpl === 'reading') y.readings = drop(y.readings);
+      if (tpl === 'movie') y.movies = drop(y.movies);
+    });
+  }
+}
+
+/** 乐观更新：把 Op 的效果直接写进 store 缓存 */
+export function applyLocal(r: BindResult): void {
+  const op = r.op;
+  const scope = r.scope;
+  switch (op.op) {
+    case 'slot.set':
+      store.patchLocal<DayView>(scope, (d) => {
+        const k = String(op.hour);
+        if (op.text.trim() === '') delete d.slots[k];
+        else d.slots[k] = op.text;
+      });
+      return;
+    case 'slot.clear':
+      store.patchLocal<DayView>(scope, (d) => {
+        delete d.slots[String(op.hour)];
+      });
+      return;
+    case 'day.patch':
+      store.patchLocal<DayView>(scope, (d) => {
+        if (op.grid !== undefined) d.grid = op.grid;
+        if (op.summary !== undefined) d.summary = op.summary;
+        if (op.mood !== undefined) d.mood = op.mood;
+        if (op.weather !== undefined) d.weather = op.weather;
+      });
+      return;
+    case 'month.patch':
+      store.patchLocal<MonthView>(scope, (m) => {
+        if (op.rate !== undefined) m.rate = op.rate;
+        if (op.income !== undefined) m.money.income = op.income;
+        if (op.expense !== undefined) m.money.expense = op.expense;
+        if (op.balance !== undefined) m.money.balance = op.balance;
+        if (op.saving !== undefined) m.money.saving = op.saving;
+      });
+      return;
+    case 'todo.add':
+      pushLocalRow(scope, 'todo', op.id ?? '');
+      return;
+    case 'todo.patch':
+      store.patchLocal<MonthView>(scope, (m) => {
+        const t = m.todos.find((x) => x.id === op.id);
+        if (!t) return;
+        if (op.text !== undefined) t.text = op.text;
+        if (op.done !== undefined) t.done = op.done;
+      });
+      return;
+    case 'todo.delete':
+      removeLocalRow(scope, 'todo', op.id);
+      return;
+    case 'habit.patch':
+      store.patchLocal<MonthView>(scope, (m) => {
+        const h = m.habits[op.idx];
+        if (h && op.name !== undefined) h.name = op.name;
+      });
+      return;
+    case 'habit.check':
+      store.patchLocal<MonthView>(scope, (m) => {
+        const h = m.habits[op.idx];
+        if (!h) return;
+        const i = h.checked.indexOf(op.day);
+        if (op.checked && i < 0) h.checked.push(op.day);
+        if (!op.checked && i >= 0) h.checked.splice(i, 1);
+        h.checked.sort((a, b) => a - b);
+      });
+      return;
+    case 'year.patch':
+      store.patchLocal<YearView>(scope, (y) => {
+        if (op.planRate !== undefined) y.planRate = op.planRate;
+        if (op.notes !== undefined) y.notes = op.notes;
+        if (op.sentence !== undefined) y.sentence = op.sentence;
+        if (op.moments !== undefined) y.moments = op.moments;
+        if (op.momentsRate !== undefined) y.momentsRate = op.momentsRate;
+      });
+      return;
+    case 'list.add':
+      pushLocalRow(scope, op.list, op.id ?? '');
+      return;
+    case 'list.patch':
+      store.patchLocal<YearView>(scope, (y) => {
+        for (const l of [y.wish, y.travel, y.shopping]) {
+          const it: ListItem | undefined = l.find((x) => x.id === op.id);
+          if (it) {
+            if (op.text !== undefined) it.text = op.text;
+            if (op.city !== undefined) it.city = op.city;
+            if (op.done !== undefined) it.done = op.done;
+            return;
+          }
+        }
+      });
+      return;
+    case 'list.delete':
+      store.patchLocal<YearView>(scope, (y) => {
+        for (const key of ['wish', 'travel', 'shopping'] as const) {
+          const l = y[key];
+          const i = l.findIndex((x) => x.id === op.id);
+          if (i >= 0) {
+            l.splice(i, 1);
+            return;
+          }
+        }
+      });
+      return;
+    case 'reading.add':
+      pushLocalRow(scope, 'reading', op.id ?? '');
+      return;
+    case 'reading.patch':
+      store.patchLocal<YearView>(scope, (y) => {
+        const it = y.readings.find((x) => x.id === op.id);
+        if (!it) return;
+        if (op.title !== undefined) it.title = op.title;
+        if (op.author !== undefined) it.author = op.author;
+        if (op.rate !== undefined) it.rate = op.rate;
+        if (op.note !== undefined) it.note = op.note;
+      });
+      return;
+    case 'reading.delete':
+      store.patchLocal<YearView>(scope, (y) => {
+        y.readings = y.readings.filter((x) => x.id !== op.id);
+      });
+      return;
+    case 'movie.add':
+      pushLocalRow(scope, 'movie', op.id ?? '');
+      return;
+    case 'movie.patch':
+      store.patchLocal<YearView>(scope, (y) => {
+        const it = y.movies.find((x) => x.id === op.id);
+        if (!it) return;
+        if (op.title !== undefined) it.title = op.title;
+        if (op.rate !== undefined) it.rate = op.rate;
+      });
+      return;
+    case 'movie.delete':
+      store.patchLocal<YearView>(scope, (y) => {
+        y.movies = y.movies.filter((x) => x.id !== op.id);
+      });
+      return;
+    case 'project.create':
+      store.patchLocal<ProjectBrief[]>('projects', (list) => {
+        list.push({
+          id: op.id ?? '',
+          title: op.title ?? '',
+          priority: op.priority ?? 'B',
+          date: op.date ?? null,
+          doneCount: 0,
+          filledCount: 0,
+        });
+      });
+      return;
+    case 'project.patch':
+      store.patchLocal<Project>(scope, (pr) => {
+        if (op.title !== undefined) pr.title = op.title;
+        if (op.priority !== undefined) pr.priority = op.priority;
+        if (op.date !== undefined) pr.date = op.date;
+        if (op.mood !== undefined) pr.mood = op.mood;
+        if (op.goals !== undefined) pr.goals = op.goals;
+        if (op.summary !== undefined) pr.summary = op.summary;
+        if (op.weekMask !== undefined) pr.weekMask = op.weekMask;
+      });
+      if (op.title !== undefined) {
+        const title = op.title;
+        store.patchLocal<ProjectBrief[]>('projects', (list) => {
+          const b = list.find((x) => x.id === op.id);
+          if (b) b.title = title;
+        });
+      }
+      return;
+    case 'project.item':
+      store.patchLocal<Project>(scope, (pr) => {
+        const it = pr.items[op.grp]?.[op.idx];
+        if (!it) return;
+        if (op.text !== undefined) it.text = op.text;
+        if (op.done !== undefined) it.done = op.done;
+      });
+      return;
+    default:
+      return;
+  }
+}
+
+function paintDiamonds(wrap: HTMLElement, val: number): void {
+  [...wrap.querySelectorAll('button')].forEach((b, i) => {
+    b.classList.toggle('on', i < val);
+    b.textContent = i < val ? '◆' : '◇';
+  });
+}
+
+function paintIcons(wrap: HTMLElement, val: number): void {
+  [...wrap.querySelectorAll('button')].forEach((b, i) => {
+    b.classList.toggle('on', i === val);
+  });
+}
+
+export function errMsg(e: unknown): string {
+  return e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e);
+}
+
+let rerender: () => void = () => {};
+
+/** main.ts 注入：局部操作（添加/删除行、撤销后）触发整页重渲染 */
+export function setRerender(fn: () => void): void {
+  rerender = fn;
+}
+
+/** 撤销一条 change；UndoConflict 时 confirm 后带 force 重发（docs/06 §7） */
+export async function undoChange(id: string): Promise<void> {
+  if (!id) return;
+  const send = async (body: Record<string, unknown>): Promise<UndoResponse> =>
+    api.post<UndoResponse>(`api/changes/${id}/undo`, body);
+  try {
+    const res = await send({});
+    store.invalidate(res.scopes);
+    toast('已撤销');
+    rerender();
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'UndoConflict') {
+      const keys = Array.isArray(e.details['keys'])
+        ? (e.details['keys'] as string[]).join('、')
+        : '';
+      if (!confirm(`这些内容之后又被修改过：${keys} 仍要撤销吗？`)) return;
+      try {
+        const res = await send({ force: true });
+        store.invalidate(res.scopes);
+        toast('已撤销');
+        rerender();
+      } catch (e2) {
+        toast(errMsg(e2));
+      }
+      return;
+    }
+    toast(errMsg(e));
+  }
+}
+
+async function newProject(): Promise<void> {
+  const id = uuid();
+  sync.enqueue({ op: 'project.create', id }, { debounceMs: 0, scope: 'projects' });
+  pushLocalRow('projects', 'project', id);
+  router.go({ view: 'project', id });
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLInputElement>('.title-input')?.focus();
+  });
+}
+
+async function delProject(id: string): Promise<void> {
+  if (!id || !confirm('删除这个项目？')) return;
+  try {
+    const res = await api.post<ApplyOpsResponse>('api/ops', {
+      ops: [{ op: 'project.delete', id }],
+    });
+    store.invalidate(res.scopes);
+    if (res.changeId) {
+      const cid = res.changeId;
+      toast('已删除项目', { label: '撤销', onClick: () => void undoChange(cid) });
+    } else {
+      toast('已删除项目');
+    }
+    const list = await store.projects();
+    router.go(list[0] ? { view: 'project', id: list[0].id } : { view: 'project' });
+  } catch (e) {
+    toast(errMsg(e));
+  }
+}
+
+/** 事件委托：input / change / click（docs/06 §4，替代 prototype 的 view 监听器） */
+export function wire(root: HTMLElement): void {
+  if (root.dataset.wired === '1') return;
+  root.dataset.wired = '1';
+
+  root.addEventListener('input', (e) => {
+    const el = e.target as HTMLElement | null;
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+    if (el instanceof HTMLInputElement && el.type === 'checkbox') return;
+    const bind = el.dataset.bind;
+    if (!bind) return;
+    const value = el.value;
+    if (el.dataset.ghost === '1') {
+      // 占位行第一次输入：先发 *.add（带这个 id 和当前值），之后按普通行处理
+      const r = addOp(
+        el.dataset.tpl ?? '',
+        el.dataset.ctx ?? '',
+        el.dataset.id ?? '',
+        fieldOf(bind),
+        value,
+      );
+      if (!r) return;
+      consumeGhost(el.dataset.gkey ?? '', Number(el.dataset.gslot ?? -1));
+      delete el.dataset.ghost;
+      sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+      pushLocalRow(r.scope, el.dataset.tpl ?? '', el.dataset.id ?? '');
+      return;
+    }
+    const r = toOp(bind, value, { scope: el.dataset.scope });
+    if (!r) return;
+    sync.enqueue(r.op, { coalesceKey: r.coalesceKey, debounceMs: 400, scope: r.scope });
+    applyLocal(r);
+    el.closest('.hour')?.classList.toggle('filled', !!value);
+  });
+
+  root.addEventListener('change', (e) => {
+    const el = e.target as HTMLElement | null;
+    if (!(el instanceof HTMLInputElement) || el.type !== 'checkbox') return;
+    const bind = el.dataset.bind;
+    if (!bind) return;
+    if (el.dataset.ghost === '1') {
+      const r = addOp(
+        el.dataset.tpl ?? '',
+        el.dataset.ctx ?? '',
+        el.dataset.id ?? '',
+        'done',
+        true,
+      );
+      if (!r) return;
+      consumeGhost(el.dataset.gkey ?? '', Number(el.dataset.gslot ?? -1));
+      delete el.dataset.ghost;
+      sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+      pushLocalRow(r.scope, el.dataset.tpl ?? '', el.dataset.id ?? '');
+      el.closest('.todo')?.classList.toggle('done', el.checked);
+      return;
+    }
+    const r = toOp(bind, el.checked, { scope: el.dataset.scope });
+    if (!r) return;
+    sync.enqueue(r.op, { coalesceKey: r.coalesceKey, debounceMs: 0, scope: r.scope });
+    applyLocal(r);
+    el.closest('.todo')?.classList.toggle('done', el.checked);
+    el.closest('.bullet')?.classList.toggle('done', el.checked);
+  });
+
+  root.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    const bind = el.dataset.bind ?? '';
+    const v = Number(el.dataset.v);
+    switch (act) {
+      case 'rate': {
+        const wrap = el.closest<HTMLElement>('.diamonds');
+        const cur = Number(wrap?.dataset.val ?? 0);
+        const next = cur === v ? 0 : v; // 再点一次取消
+        const r = toOp(bind, next, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { coalesceKey: r.coalesceKey, debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        if (wrap) {
+          wrap.dataset.val = String(next);
+          paintDiamonds(wrap, next);
+        }
+        return;
+      }
+      case 'pick': {
+        const wrap = el.closest<HTMLElement>('.icon-row');
+        const cur = Number(wrap?.dataset.val ?? -1);
+        const next = cur === v ? null : v; // 再点一次取消
+        const r = toOp(bind, next, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        if (wrap) {
+          wrap.dataset.val = String(next ?? -1);
+          paintIcons(wrap, next ?? -1);
+        }
+        return;
+      }
+      case 'toggle': {
+        if (bind.startsWith('pitem:')) {
+          // 项目圆点：勾选切换
+          const bullet = el.closest('.bullet');
+          const next = !bullet?.classList.contains('done');
+          const r = toOp(bind, next, { scope: el.dataset.scope });
+          if (!r) return;
+          sync.enqueue(r.op, { coalesceKey: r.coalesceKey, debounceMs: 0, scope: r.scope });
+          applyLocal(r);
+          bullet?.classList.toggle('done', next);
+          el.classList.toggle('on', next);
+          return;
+        }
+        // 项目星期字母：切换 weekMask 的位
+        const wrap = el.closest<HTMLElement>('.weekdays');
+        const mask = Number(wrap?.dataset.mask ?? 0);
+        const spans = wrap ? [...wrap.querySelectorAll('span')] : [];
+        const i = spans.indexOf(el);
+        if (i < 0) return;
+        const next = mask ^ (1 << i);
+        const r = toOp(bind, next, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        el.classList.toggle('on');
+        return;
+      }
+      case 'habit': {
+        const checked = !el.classList.contains('on');
+        const r = toOp(bind, checked, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        el.classList.toggle('on', checked);
+        const month = bind.split(':')[1] ?? '';
+        const idx = Number(bind.split(':')[2]);
+        const m = store.peek<MonthView>(`month:${month}`);
+        const sheet = el.closest<HTMLElement>('.sheet');
+        const count = sheet?.querySelector<HTMLElement>('.habit-count');
+        if (m && count) {
+          const dim = Number(sheet?.dataset.dim ?? 0);
+          count.textContent = `已打卡 ${m.habits[idx]?.checked.length ?? 0} / ${dim} 天`;
+        }
+        return;
+      }
+      case 'add-item': {
+        const tpl = el.dataset.tpl ?? '';
+        const ctx = el.dataset.ctx ?? '';
+        const id = uuid();
+        const r = addOp(tpl, ctx, id);
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        pushLocalRow(r.scope, tpl, id);
+        rerender();
+        requestAnimationFrame(() => {
+          document
+            .querySelector<HTMLInputElement>(`[data-id="${id}"] input[type=text]`)
+            ?.focus();
+        });
+        return;
+      }
+      case 'del-item': {
+        const tpl = el.dataset.tpl ?? '';
+        const ctx = el.dataset.ctx ?? '';
+        const id = el.dataset.id ?? '';
+        const r = delOp(tpl, ctx, id);
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        removeLocalRow(r.scope, tpl, id);
+        rerender();
+        return;
+      }
+      case 'goto-day':
+        router.go({ view: 'day', date: el.dataset.date });
+        return;
+      case 'goto-view':
+        router.go({
+          view: (el.dataset.view ?? 'cards') as router.RouteView,
+          date: router.currentRoute().date,
+        });
+        return;
+      case 'goto-month':
+        router.go({ view: 'month', date: el.dataset.date });
+        return;
+      case 'pick-project':
+        router.go({ view: 'project', id: el.dataset.id });
+        return;
+      case 'new-project':
+        void newProject();
+        return;
+      case 'del-project':
+        void delProject(el.dataset.id ?? router.currentRoute().id ?? '');
+        return;
+      case 'cycle-prio': {
+        const cur = el.dataset.prio ?? 'B';
+        const next = cur === 'A' ? 'B' : cur === 'B' ? 'C' : 'A';
+        const r = toOp(bind, next, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        rerender();
+        return;
+      }
+      case 'undo-change':
+        void undoChange(el.dataset.id ?? '');
+        return;
+      default:
+        return;
+    }
+  });
+}

@@ -24,3 +24,6 @@ deploy/cloudflared.yml
 
 # 系统杂项
 .DS_Store
+
+# 截图脚本的临时数据库目录
+web/e2e/.tmp-shots-db/

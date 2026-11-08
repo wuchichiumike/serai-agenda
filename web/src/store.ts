@@ -1,0 +1,181 @@
+/**
+ * 读缓存 + 乐观更新 + SSE 失效（docs/06 §3）。
+ * 缓存键就是 scope 字符串（00 §术语）；同一 scope 的并发请求去重。
+ */
+
+import type {
+  ChangeEvent,
+  DayBrief,
+  DayView,
+  MeResponse,
+  MonthView,
+  Project,
+  ProjectBrief,
+  YearView,
+} from '@serai-agenda/shared/views';
+import { CALENDAR_YEARS } from '@serai-agenda/shared/limits';
+import * as api from './api.js';
+import * as sync from './sync.js';
+
+const cache = new Map<string, unknown>();
+const inflight = new Map<string, Promise<unknown>>();
+
+let meValue: MeResponse | null = null;
+let invalidateCb: ((scopes: string[]) => void) | null = null;
+let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let closed = false;
+
+export function setMe(me: MeResponse): void {
+  meValue = me;
+}
+
+export function me(): MeResponse | null {
+  return meValue;
+}
+
+/** 当前时区的小时（当前小时高亮用，D16：按 TZ_NAME，不用浏览器时区） */
+export function nowHour(): number {
+  if (!meValue) return -1;
+  const h = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: meValue.tz,
+      hour: '2-digit',
+      hour12: false,
+    }).format(new Date()),
+  );
+  return Number.isInteger(h) ? h : -1;
+}
+
+function load<T>(scope: string, fetcher: () => Promise<T>): Promise<T> {
+  const hit = cache.get(scope);
+  if (hit !== undefined) return Promise.resolve(hit as T);
+  const fly = inflight.get(scope);
+  if (fly) return fly as Promise<T>;
+  const p = fetcher().then(
+    (v) => {
+      cache.set(scope, v);
+      inflight.delete(scope);
+      return v;
+    },
+    (e: unknown) => {
+      inflight.delete(scope);
+      throw e;
+    },
+  );
+  inflight.set(scope, p);
+  return p;
+}
+
+export function day(date: string): Promise<DayView> {
+  return load(`day:${date}`, () => api.get<DayView>(`api/days/${date}`));
+}
+
+export function days(from: string, to: string): Promise<DayBrief[]> {
+  return load(`days:${from}/${to}`, () =>
+    api.get<DayBrief[]>(`api/days?from=${from}&to=${to}`),
+  );
+}
+
+export function month(m: string): Promise<MonthView> {
+  return load(`month:${m}`, () => api.get<MonthView>(`api/months/${m}`));
+}
+
+export function year(y: number): Promise<YearView> {
+  return load(`year:${y}`, () => api.get<YearView>(`api/years/${y}`));
+}
+
+export function projects(): Promise<ProjectBrief[]> {
+  return load('projects', () => api.get<ProjectBrief[]>('api/projects'));
+}
+
+export function project(id: string): Promise<Project> {
+  return load(`project:${id}`, () => api.get<Project>(`api/projects/${id}`));
+}
+
+/** 年历标记（2026-01-01 — 2028-12-31，只请求一次） */
+export function marks(): Promise<Set<string>> {
+  const from = `${CALENDAR_YEARS[0]}-01-01`;
+  const to = `${CALENDAR_YEARS[CALENDAR_YEARS.length - 1]}-12-31`;
+  return load('calendar:marks', () =>
+    api
+      .get<{ dates: string[] }>(`api/calendar/marks?from=${from}&to=${to}`)
+      .then((r) => new Set(r.dates)),
+  );
+}
+
+export function peek<T>(scope: string): T | undefined {
+  const v = cache.get(scope);
+  return v === undefined ? undefined : (v as T);
+}
+
+/** 乐观更新：缓存里有该 scope 时原地修改 */
+export function patchLocal<T>(scope: string, mutate: (v: T) => void): void {
+  const hit = cache.get(scope);
+  if (hit !== undefined) mutate(hit as T);
+}
+
+/** 删除缓存；当前视图受影响时由 main 注册的回调触发重新渲染 */
+export function invalidate(scopes: string[]): void {
+  for (const s of scopes) {
+    cache.delete(s);
+    if (s.startsWith('day:')) {
+      // 日数据变化影响周条/月格区间缓存和年历标记
+      const d = s.slice(4);
+      cache.delete('calendar:marks');
+      for (const k of [...cache.keys()]) {
+        if (!k.startsWith('days:')) continue;
+        const [from, to] = k.slice(5).split('/');
+        if (from && to && from <= d && d <= to) cache.delete(k);
+      }
+    }
+  }
+  invalidateCb?.(scopes);
+}
+
+export function onInvalidate(fn: ((scopes: string[]) => void) | null): void {
+  invalidateCb = fn;
+}
+
+/** SSE：change 事件 → 跳过自己的 changeId，其余 invalidate；断线 3 秒重连 */
+export function connectEvents(): void {
+  closed = false;
+  open();
+}
+
+function open(): void {
+  if (closed || typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+  eventSource = new EventSource('api/events');
+  eventSource.addEventListener('change', (ev: MessageEvent<string>) => {
+    let data: ChangeEvent;
+    try {
+      data = JSON.parse(ev.data) as ChangeEvent;
+    } catch {
+      return;
+    }
+    if (sync.ownChanges.has(data.changeId)) return;
+    invalidate(data.scopes);
+  });
+  eventSource.onopen = () => {
+    retryReset();
+  };
+  eventSource.onerror = () => {
+    eventSource?.close();
+    eventSource = null;
+    if (!closed) reconnectTimer = setTimeout(open, 3000);
+  };
+}
+
+function retryReset(): void {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+export function disconnectEvents(): void {
+  closed = true;
+  retryReset();
+  eventSource?.close();
+  eventSource = null;
+}

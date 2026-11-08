@@ -1,0 +1,128 @@
+/**
+ * 写入队列：防抖、合并、重试（docs/06 §3）。
+ * opts 在文档签名 { coalesceKey, debounceMs } 之外多带 scope（缓存失效用）。
+ */
+
+import type { Op } from '@serai-agenda/shared/ops';
+import type { ApplyOpsResponse } from '@serai-agenda/shared/views';
+import * as api from './api.js';
+import { ApiError } from './api.js';
+import * as store from './store.js';
+import { toast } from './ui/toast.js';
+
+export type Status = 'saved' | 'saving' | 'offline' | 'error';
+
+type QueueItem = {
+  op: Op;
+  coalesceKey?: string;
+  scope: string;
+  dueAt: number;
+};
+
+const queue: QueueItem[] = [];
+let timer: ReturnType<typeof setTimeout> | null = null;
+let sending = false;
+let retryDelay = 1000;
+let status: Status = 'saved';
+
+const listeners = new Set<(s: Status) => void>();
+
+/** 自己发出的 change，SSE 过滤用（保留最近 200 条，docs/06 §3） */
+export const ownChanges = new Set<string>();
+
+function remember(id: string): void {
+  ownChanges.add(id);
+  while (ownChanges.size > 200) {
+    const first = ownChanges.values().next();
+    if (first.done) break;
+    ownChanges.delete(first.value);
+  }
+}
+
+function setStatus(s: Status): void {
+  status = s;
+  for (const fn of [...listeners]) fn(s);
+}
+
+export function onStatus(fn: (s: Status) => void): () => void {
+  listeners.add(fn);
+  fn(status);
+  return () => listeners.delete(fn);
+}
+
+function now(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function arm(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  if (!queue.length || sending) return;
+  const due = Math.min(...queue.map((q) => q.dueAt));
+  timer = setTimeout(() => void flush(), Math.max(0, due - now()));
+}
+
+export function enqueue(
+  op: Op,
+  opts: { coalesceKey?: string; debounceMs?: number; scope: string },
+): void {
+  const debounceMs = opts.debounceMs ?? 0;
+  const dueAt = now() + debounceMs;
+  if (opts.coalesceKey) {
+    const i = queue.findIndex((q) => q.coalesceKey === opts.coalesceKey);
+    if (i >= 0) {
+      // 防抖窗口内同一个 coalesceKey 只保留最后一个 Op
+      queue[i] = { op, coalesceKey: opts.coalesceKey, scope: opts.scope, dueAt };
+      arm();
+      return;
+    }
+  }
+  queue.push({ op, coalesceKey: opts.coalesceKey, scope: opts.scope, dueAt });
+  arm();
+}
+
+export async function flush(opts: { keepalive?: boolean } = {}): Promise<void> {
+  if (sending || !queue.length) return;
+  const batch = queue.splice(0, queue.length);
+  const keys = [...new Set(batch.map((b) => b.coalesceKey))];
+  const coalesceKey = keys.length === 1 ? keys[0] : undefined;
+  sending = true;
+  setStatus('saving');
+  try {
+    const res = await api.post<ApplyOpsResponse>(
+      'api/ops',
+      { ops: batch.map((b) => b.op), coalesceKey },
+      { keepalive: opts.keepalive },
+    );
+    if (res.changeId) remember(res.changeId);
+    retryDelay = 1000;
+    setStatus('saved');
+  } catch (e) {
+    const err = e instanceof ApiError ? e : null;
+    if (!err || err.code === 'Network' || err.status >= 500) {
+      // 网络错误：指数退避重试（1s、2s、4s，最长 30s），状态 offline
+      queue.unshift(...batch);
+      setStatus('offline');
+      const delay = retryDelay;
+      retryDelay = Math.min(retryDelay * 2, 30000);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void flush(), delay);
+      return;
+    }
+    if (err.status === 401) return; // agenda:unauthorized 已派发，main 会切登录页
+    // 4xx：不重试；toast 服务端 message；回滚到服务端状态
+    setStatus('error');
+    toast(err.message || '保存失败');
+    store.invalidate([...new Set(batch.map((b) => b.scope))]);
+  } finally {
+    sending = false;
+    arm();
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flush({ keepalive: true });
+  });
+  window.addEventListener('pagehide', () => void flush({ keepalive: true }));
+}
