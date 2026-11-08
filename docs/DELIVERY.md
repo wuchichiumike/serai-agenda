@@ -1,7 +1,7 @@
 # DELIVERY · SerAI Agenda v1 全量评审与交付报告
 
 - 评审人：qa（t14）· 日期：2026-11-09
-- 基线 HEAD：`56c6765`（工作树干净；OPS-1/OPS-2 修复 t17 状态见 §6.1）
+- 基线 HEAD：`44b32c4`（工作树干净；OPS-1/OPS-2 已修复，见 §6.1 闭环记录）
 - 结论：**v1 六个阶段全部实现并验收通过，全量门禁绿；真机验收 6 项 + dsh 会话集成留用户。**
 
 ---
@@ -113,14 +113,14 @@
 
 ## 6. 未决项与交接
 
-### 6.1 OPS-1 / OPS-2（修复中，t17 交 ops，captain 已立项）
-- **OPS-1** `server/scripts/ops-sse-keepalive.mts` 判分线 off-by-one：`SECONDS=300` 要求 `pings≥floor(300/25)=12`，25s 节奏在 300s 窗口精确产生 11 次（第 12 次恰在截止边界），正确服务器报 FAIL；建议 `floor((DURATION-1)/25)`。**服务端行为已实证正确**（连接保持 300s、pings=11、事件实时送达）。修复落 commit 后本节删除，captain 复核。
-- **OPS-2** `deploy/uninstall.sh` 的 `tailscale serve --https=443 off` 是机器级 443 serve 开关，注释「只关本项目」不精确；建议注释如实化 + 交互确认。
+### 6.1 OPS-1 / OPS-2（已闭环，t17 → commit `44b32c4`）
+- **OPS-1** 已修：`server/scripts/ops-sse-keepalive.mts` 判分线改 `floor((DURATION-1)/25)`（300s 阈值 12→11，消除边界 ping 误报；60s 阈值 2 不变）。ops 自测 SECONDS=60 收 2 ping PASS、SECONDS=120 收 4 ping PASS。服务端行为在 t13 已实证正确（300s 连接保持、pings=11、事件实时送达）。
+- **OPS-2** 已修：`deploy/uninstall.sh` 注释如实说明该命令关闭本机 443 端口整个 tailscale serve 映射（文件头摘要同步），执行前 `read -p` 确认仅 y 才执行，非交互跳过并打 ⚠ 警告；dry-run/非交互/交互拒绝三分支实测，本机 serve 配置零变更。
 
 ### 6.2 门禁基线声明
-本报告全量门禁数字（311/311 等）基于 HEAD `56c6765`。t17（OPS-1/2）落 commit 后由 captain 复核最终门禁；预期仅验收脚本阈值与注释变更，不影响产品代码与测试计数。
+本报告 §1 全量门禁数字（311/311 等）由 qa 基于 HEAD `56c6765` 复跑；captain 在 t17 落地后于 HEAD `44b32c4` 复核最终门禁：`pnpm test` 311/311、`pnpm typecheck` 四包全绿、工作树干净、`.env` 与 `deploy/cloudflared.yml` 未被 git 跟踪。t17 仅验收脚本阈值与注释变更，与预期一致。
 
 ## 7. 证据链（commits）
 
-`a1e4e6e` P0 → `0a88b2e` P1 → `d199de0` P1 验收 → `a0c3557` P2 → `f926bee` P2 验收 → `742e320`+`cf7c77e` P3 → `f9e533d` P3 验收（发现 P3-1/2）→ `0223c89`+`ae0ab7e` P4 → `d03e509` P5 → `c9be946` P5 fix → `7bdcb9e` P5 验收 → `c698ff6` P3 fix → `16bd3d8` P3 复验 → `136a661` P4 验收 → `ec5d2a1` P6 → `56c6765` P6 验收 →（t17 修复中）。
+`a1e4e6e` P0 → `0a88b2e` P1 → `d199de0` P1 验收 → `a0c3557` P2 → `f926bee` P2 验收 → `742e320`+`cf7c77e` P3 → `f9e533d` P3 验收（发现 P3-1/2）→ `0223c89`+`ae0ab7e` P4 → `d03e509` P5 → `c9be946` P5 fix → `7bdcb9e` P5 验收 → `c698ff6` P3 fix → `16bd3d8` P3 复验 → `136a661` P4 验收 → `ec5d2a1` P6 → `56c6765` P6 验收 → `eace82a` 全量评审报告 → `44b32c4` P6 fix（OPS-1/2，t17）。
 各阶段证据文档：docs/DELIVERY-PHASE6.md（Phase 6）；其余阶段证据内嵌于对应测试文件与本文件 §2。
