@@ -1,0 +1,349 @@
+/**
+ * 写操作协议 Op 的 zod v4 schema 与 TS 类型（docs/03 §1）。
+ *
+ * 校验规则：
+ * - `date` 匹配 YYYY-MM-DD 且是真实日历日期（2 月 30 日拒绝）；`month` 匹配 YYYY-MM；
+ *   年份 ∈ [YEAR_MIN, YEAR_MAX]。
+ * - patch 类 Op 必须至少带一个可选字段，否则失败（`empty patch`）。
+ * - `id` 客户端提供时必须是 UUID；服务端没收到 id 时自行 randomUUID()。
+ * - Op 数组长度 ∈ [1, MAX_OPS_PER_CHANGE]。
+ */
+
+import { z } from 'zod';
+import {
+  HOUR_MAX,
+  HOUR_MIN,
+  ICON_MAX,
+  LEN_LONG,
+  LEN_MONEY,
+  LEN_SHORT,
+  MAX_OPS_PER_CHANGE,
+  RATE_MAX,
+  YEAR_MAX,
+  YEAR_MIN,
+} from './limits.js';
+import { isValidMonth, isValidYmd } from './dates.js';
+
+// —— 基础字段片段 ——
+
+const DateStr = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'invalid date format' })
+  .refine(isValidYmd, { message: 'invalid date' });
+
+const MonthStr = z
+  .string()
+  .regex(/^\d{4}-\d{2}$/, { message: 'invalid month format' })
+  .refine(isValidMonth, { message: 'invalid month' });
+
+const YearNum = z.int().min(YEAR_MIN).max(YEAR_MAX);
+
+const Hour = z.int().min(HOUR_MIN).max(HOUR_MAX);
+
+const Uuid = z.uuid();
+const OptUuid = Uuid.optional();
+/** 排序锚点：某条之后；null = 移到最前；缺省 = 追加到末尾 */
+const AfterRef = z.union([Uuid, z.null()]).optional();
+
+const ShortText = z.string().max(LEN_SHORT);
+const MoneyText = z.string().max(LEN_MONEY);
+const LongText = z.string().max(LEN_LONG);
+
+const Rate = z.int().min(0).max(RATE_MAX);
+const Icon = z.int().min(0).max(ICON_MAX).nullable();
+const Bool = z.boolean();
+const Priority = z.enum(['A', 'B', 'C']);
+const ListKind = z.enum(['wish', 'travel', 'shopping']);
+const MoveConflict = z.enum(['fail', 'overwrite', 'swap']);
+
+/** patch 类 Op：除 op 与定位键外，至少带一个可省略字段 */
+function nonEmptyPatch(requiredKeys: string[]) {
+  return (o: Record<string, unknown>) =>
+    Object.keys(o).some((k) => !requiredKeys.includes(k));
+}
+
+const emptyPatchMsg = { message: 'empty patch' } as const;
+
+// —— 日计划 ——
+
+export const SlotSetSchema = z.object({
+  op: z.literal('slot.set'),
+  date: DateStr,
+  hour: Hour,
+  /** 规范化后为空 = 删除该格 */
+  text: ShortText,
+});
+
+export const SlotClearSchema = z.object({
+  op: z.literal('slot.clear'),
+  date: DateStr,
+  hour: Hour,
+});
+
+export const SlotMoveSchema = z.object({
+  op: z.literal('slot.move'),
+  date: DateStr,
+  hour: Hour,
+  toDate: DateStr,
+  toHour: Hour,
+  /** 默认 'fail' */
+  onConflict: MoveConflict.optional(),
+});
+
+export const DayPatchSchema = z
+  .object({
+    op: z.literal('day.patch'),
+    date: DateStr,
+    grid: LongText.optional(),
+    summary: LongText.optional(),
+    mood: Icon.optional(),
+    weather: Icon.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'date']), emptyPatchMsg);
+
+// —— 月计划 ——
+
+export const MonthPatchSchema = z
+  .object({
+    op: z.literal('month.patch'),
+    month: MonthStr,
+    rate: Rate.optional(),
+    income: MoneyText.optional(),
+    expense: MoneyText.optional(),
+    balance: MoneyText.optional(),
+    saving: MoneyText.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'month']), emptyPatchMsg);
+
+export const TodoAddSchema = z.object({
+  op: z.literal('todo.add'),
+  id: OptUuid,
+  month: MonthStr,
+  text: ShortText,
+  done: Bool.optional(),
+  after: AfterRef,
+});
+
+export const TodoPatchSchema = z
+  .object({
+    op: z.literal('todo.patch'),
+    id: Uuid,
+    text: ShortText.optional(),
+    done: Bool.optional(),
+    month: MonthStr.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
+
+export const TodoDeleteSchema = z.object({
+  op: z.literal('todo.delete'),
+  id: Uuid,
+});
+
+export const TodoMoveSchema = z.object({
+  op: z.literal('todo.move'),
+  id: Uuid,
+  /** 移到某条之后；null = 移到最前 */
+  after: z.union([Uuid, z.null()]),
+});
+
+export const HabitPatchSchema = z
+  .object({
+    op: z.literal('habit.patch'),
+    month: MonthStr,
+    idx: z.union([z.literal(0), z.literal(1)]),
+    name: ShortText.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'month', 'idx']), emptyPatchMsg);
+
+export const HabitCheckSchema = z.object({
+  op: z.literal('habit.check'),
+  month: MonthStr,
+  idx: z.union([z.literal(0), z.literal(1)]),
+  /** ∈ [1, 当月天数]（当月天数由服务端在 applyOne 校验） */
+  day: z.int().min(1).max(31),
+  checked: Bool,
+});
+
+// —— 年度 ——
+
+export const YearPatchSchema = z
+  .object({
+    op: z.literal('year.patch'),
+    year: YearNum,
+    planRate: Rate.optional(),
+    notes: LongText.optional(),
+    sentence: LongText.optional(),
+    moments: LongText.optional(),
+    momentsRate: Rate.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'year']), emptyPatchMsg);
+
+export const ListAddSchema = z.object({
+  op: z.literal('list.add'),
+  id: OptUuid,
+  year: YearNum,
+  list: ListKind,
+  text: ShortText.optional(),
+  city: ShortText.optional(),
+  done: Bool.optional(),
+  after: AfterRef,
+});
+
+export const ListPatchSchema = z
+  .object({
+    op: z.literal('list.patch'),
+    id: Uuid,
+    text: ShortText.optional(),
+    city: ShortText.optional(),
+    done: Bool.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
+
+export const ListDeleteSchema = z.object({
+  op: z.literal('list.delete'),
+  id: Uuid,
+});
+
+export const ListMoveSchema = z.object({
+  op: z.literal('list.move'),
+  id: Uuid,
+  after: z.union([Uuid, z.null()]),
+});
+
+export const ReadingAddSchema = z.object({
+  op: z.literal('reading.add'),
+  id: OptUuid,
+  year: YearNum,
+  title: ShortText.optional(),
+  author: ShortText.optional(),
+  rate: Rate.optional(),
+  note: LongText.optional(),
+  after: AfterRef,
+});
+
+export const ReadingPatchSchema = z
+  .object({
+    op: z.literal('reading.patch'),
+    id: Uuid,
+    title: ShortText.optional(),
+    author: ShortText.optional(),
+    rate: Rate.optional(),
+    note: LongText.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
+
+export const ReadingDeleteSchema = z.object({
+  op: z.literal('reading.delete'),
+  id: Uuid,
+});
+
+export const MovieAddSchema = z.object({
+  op: z.literal('movie.add'),
+  id: OptUuid,
+  year: YearNum,
+  title: ShortText.optional(),
+  rate: Rate.optional(),
+  after: AfterRef,
+});
+
+export const MoviePatchSchema = z
+  .object({
+    op: z.literal('movie.patch'),
+    id: Uuid,
+    title: ShortText.optional(),
+    rate: Rate.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
+
+export const MovieDeleteSchema = z.object({
+  op: z.literal('movie.delete'),
+  id: Uuid,
+});
+
+// —— 项目 ——
+
+export const ProjectCreateSchema = z.object({
+  op: z.literal('project.create'),
+  id: OptUuid,
+  title: ShortText.optional(),
+  priority: Priority.optional(),
+  date: z.union([DateStr, z.null()]).optional(),
+});
+
+export const ProjectPatchSchema = z
+  .object({
+    op: z.literal('project.patch'),
+    id: Uuid,
+    title: ShortText.optional(),
+    priority: Priority.optional(),
+    date: z.union([DateStr, z.null()]).optional(),
+    mood: Icon.optional(),
+    goals: LongText.optional(),
+    summary: LongText.optional(),
+    weekMask: z.int().min(0).max(127).optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
+
+export const ProjectDeleteSchema = z.object({
+  op: z.literal('project.delete'),
+  id: Uuid,
+});
+
+export const ProjectItemSchema = z
+  .object({
+    op: z.literal('project.item'),
+    projectId: Uuid,
+    grp: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    idx: z.int().min(0).max(4),
+    text: ShortText.optional(),
+    done: Bool.optional(),
+  })
+  .refine(nonEmptyPatch(['op', 'projectId', 'grp', 'idx']), emptyPatchMsg);
+
+// —— 汇总 ——
+
+/** 全部 Op（discriminated union，docs/03 §1） */
+export const OpSchema = z.discriminatedUnion('op', [
+  SlotSetSchema,
+  SlotClearSchema,
+  SlotMoveSchema,
+  DayPatchSchema,
+  MonthPatchSchema,
+  TodoAddSchema,
+  TodoPatchSchema,
+  TodoDeleteSchema,
+  TodoMoveSchema,
+  HabitPatchSchema,
+  HabitCheckSchema,
+  YearPatchSchema,
+  ListAddSchema,
+  ListPatchSchema,
+  ListDeleteSchema,
+  ListMoveSchema,
+  ReadingAddSchema,
+  ReadingPatchSchema,
+  ReadingDeleteSchema,
+  MovieAddSchema,
+  MoviePatchSchema,
+  MovieDeleteSchema,
+  ProjectCreateSchema,
+  ProjectPatchSchema,
+  ProjectDeleteSchema,
+  ProjectItemSchema,
+]);
+
+/** 一次 applyOps 提交的 Op 数组：长度 ∈ [1, MAX_OPS_PER_CHANGE] */
+export const OpsSchema = z.array(OpSchema).min(1).max(MAX_OPS_PER_CHANGE);
+
+export type Op = z.infer<typeof OpSchema>;
+export type OpKind = Op['op'];
+
+/** 校验并返回 Op[]；失败抛 zod ZodError（HTTP 层映射为 ValidationError + details.issues） */
+export function parseOps(input: unknown): Op[] {
+  return OpsSchema.parse(input);
+}
+
+/** 校验单个 Op */
+export function parseOp(input: unknown): Op {
+  return OpSchema.parse(input);
+}

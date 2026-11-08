@@ -1,0 +1,8 @@
+packages:
+  - shared
+  - server
+  - web
+  - dsh-plugin
+
+allowBuilds:
+  esbuild: true

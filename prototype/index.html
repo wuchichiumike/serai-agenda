@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Planner · dsh 日程插件原型</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app chat-open" id="app">
+  <aside class="nav">
+    <div class="brand">
+      <div class="brand-mark">◇</div>
+      <div>
+        <div class="brand-name">Planner</div>
+        <div class="brand-sub">dsh plugin · prototype</div>
+      </div>
+    </div>
+    <nav id="navList">
+      <button data-view="day" class="active"><span class="ico">☼</span>DATE 日计划</button>
+      <button data-view="month"><span class="ico">▦</span>Monthly Plan</button>
+      <button data-view="project"><span class="ico">◈</span>Project</button>
+      <button data-view="yearly"><span class="ico">✦</span>Yearly Plan</button>
+      <button data-view="cards"><span class="ico">❒</span>阅读 / 电影</button>
+      <button data-view="review"><span class="ico">✎</span>This Year</button>
+      <button data-view="calendar"><span class="ico">◫</span>三年年历</button>
+    </nav>
+    <div class="nav-foot">
+      <button class="ghost small" id="resetDemo">重置示例数据</button>
+      <div class="hint">仅前端原型，数据存在浏览器 localStorage</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="crumbs" id="crumbs"></div>
+      <div class="top-actions">
+        <button class="ghost" id="prevBtn">‹</button>
+        <button class="ghost" id="todayBtn">今天</button>
+        <button class="ghost" id="nextBtn">›</button>
+        <button class="primary" id="toggleChat">✦ Agent</button>
+      </div>
+    </header>
+    <section class="view" id="view"></section>
+  </main>
+
+  <aside class="chat" id="chat">
+    <header class="chat-head">
+      <div>
+        <div class="chat-title">日程助手</div>
+        <div class="chat-sub">用自然语言修改日程，确认后才写入</div>
+      </div>
+      <button class="ghost small" id="closeChat">✕</button>
+    </header>
+    <div class="chat-body" id="chatBody"></div>
+    <div class="chips" id="chips"></div>
+    <form class="chat-input" id="chatForm">
+      <textarea id="chatText" rows="2" placeholder="例如：明天下午3点和导师开会；把今天9点的事移到10点"></textarea>
+      <button class="primary" type="submit">发送</button>
+    </form>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

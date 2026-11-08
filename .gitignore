@@ -1,0 +1,26 @@
+# 凭据：只提交 .env.example
+.env
+.env.*
+!.env.example
+
+# 数据库与备份
+*.db
+*.db-wal
+*.db-shm
+backups/
+
+# 构建产物与依赖
+node_modules/
+dist/
+lib/
+*.tsbuildinfo
+coverage/
+
+# 部署机密（tunnel 配置含凭据引用，不入库）
+deploy/cloudflared.yml
+
+# Agent 协作状态
+.agent-teams/
+
+# 系统杂项
+.DS_Store
