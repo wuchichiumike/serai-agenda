@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * agenda CLI（docs/05 cli.ts）。`pnpm agenda <cmd>`。
- * Phase 2 实现：check-env / backup / sessions / export；doctor 在 Phase 6。
+ * Phase 2 实现：check-env / backup / sessions / export；Phase 6：doctor。
  * 输出绝不包含任何凭据值。
  */
 
@@ -13,6 +13,7 @@ import { openDb } from './db/open.js';
 import { runMigrations } from './db/migrate.js';
 import { listSessions, deleteSession } from './auth/sessions.js';
 import { backupNow } from './maintenance/backup.js';
+import { runDoctor } from './maintenance/doctor.js';
 import { exportAll } from './routes/export.js';
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
@@ -207,6 +208,27 @@ function cmdExport(args: string[]): number {
   return 0;
 }
 
+async function cmdDoctor(): Promise<number> {
+  const { env, file } = loadEnvForCli();
+  let config: ReturnType<typeof loadConfig>;
+  try {
+    config = loadConfig(env);
+  } catch (e) {
+    // 只输出变量名与提示，不含值
+    errLine(`✗ 1 · .env：${e instanceof Error ? e.message : String(e)}`);
+    errLine('    → 提示：先运行 pnpm agenda check-env 修正配置');
+    return 1;
+  }
+  const report = await runDoctor({
+    config,
+    envFile: file,
+    repoRoot: REPO_ROOT,
+    migrationsDir: path.resolve(REPO_ROOT, 'server', 'migrations'),
+    uid: process.getuid?.() ?? 0,
+  });
+  return report.exitCode;
+}
+
 function usage(): number {
   errLine(
     [
@@ -217,7 +239,7 @@ function usage(): number {
       '  sessions           列出未过期会话',
       '  sessions --revoke <id> | --revoke-all   吊销会话',
       '  export <file>      导出全部业务表为 JSON',
-      '  doctor             （Phase 6）',
+      '  doctor             九项自检（docs/09 §5）：✓/✗ + 修复提示，有失败项时退出码 1',
     ].join('\n'),
   );
   return 1;
@@ -235,14 +257,27 @@ export function run(argv: string[]): number {
     case 'export':
       return cmdExport(rest);
     case 'doctor':
-      errLine('doctor 将在 Phase 6 实现');
-      return 1;
+      return usage(); // doctor 是异步命令，走 runAsync
     default:
       return usage();
   }
 }
 
+/** 异步入口：doctor（网络/子进程检查）走这里，其余命令委托给同步 run() */
+export async function runAsync(argv: string[]): Promise<number> {
+  if (argv[0] === 'doctor') return cmdDoctor();
+  return run(argv);
+}
+
 // 仅作为可执行入口时运行（测试可 import 而不触发）
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  process.exitCode = run(process.argv.slice(2));
+  runAsync(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (e: unknown) => {
+      errLine(`✗ ${e instanceof Error ? e.message : String(e)}`);
+      process.exitCode = 1;
+    },
+  );
 }

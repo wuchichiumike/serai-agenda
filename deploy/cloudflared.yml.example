@@ -1,0 +1,20 @@
+# Cloudflare Tunnel 配置模板（docs/09 §3）。
+#
+# 用法：复制为 deploy/cloudflared.yml（已在 .gitignore，含本机路径不入库），
+# 填入本机真实的 tunnel UUID 与 credentials 文件绝对路径。
+#
+# 生成方式（本机 agenda-mac 的现状）：
+#   cp ~/.cloudflared/config.yml deploy/cloudflared.yml
+#   然后把 credentials-file 改成绝对路径，ingress 保持不变。
+#
+# 红线：deploy/install.sh 绝不修改 ~/.cloudflared/config.yml，也不碰其它
+# tunnel（如 SerAI）；本服务只以 --config deploy/cloudflared.yml 运行
+# agenda-mac 这一个 tunnel。
+
+tunnel: <TUNNEL-UUID>                                        # cloudflared tunnel list 里 agenda-mac 的 UUID
+credentials-file: /Users/<username>/.cloudflared/<TUNNEL-UUID>.json
+
+ingress:
+  - hostname: agenda.example.com          # 你的公网域名
+    service: http://127.0.0.1:8080        # 服务只监听 loopback（D6）
+  - service: http_status:404

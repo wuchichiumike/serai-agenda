@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- com.serai.agenda.server（docs/09 §2）。由 deploy/install.sh 渲染占位符后
+     写入 ~/Library/LaunchAgents/com.serai.agenda.server.plist：
+     {{NODE}} {{REPO}} {{DATA_DIR}} {{LOG_DIR}} -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.serai.agenda.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{NODE}}</string>
+    <string>--env-file={{REPO}}/.env</string>
+    <string>{{REPO}}/server/dist/main.js</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{REPO}}/server</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{LOG_DIR}}/server.log</string>
+  <key>StandardErrorPath</key><string>{{LOG_DIR}}/server.err.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_ENV</key><string>production</string>
+    <key>DATA_DIR</key><string>{{DATA_DIR}}</string>
+  </dict>
+</dict>
+</plist>

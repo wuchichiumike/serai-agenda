@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- com.serai.agenda.tunnel（docs/09 §3）。由 deploy/install.sh 在
+     ACCESS_MODE=cloudflare|both 时渲染写入
+     ~/Library/LaunchAgents/com.serai.agenda.tunnel.plist：
+     {{CLOUDFLARED}} {{REPO}} {{LOG_DIR}}
+     只运行 agenda-mac 一个 tunnel，配置文件用仓库内 deploy/cloudflared.yml
+     （gitignore，含本机绝对路径），不读取也不修改 ~/.cloudflared/config.yml。 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.serai.agenda.tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{CLOUDFLARED}}</string>
+    <string>tunnel</string>
+    <string>--no-autoupdate</string>
+    <string>--config</string>
+    <string>{{REPO}}/deploy/cloudflared.yml</string>
+    <string>run</string>
+    <string>agenda-mac</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{REPO}}</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{LOG_DIR}}/tunnel.log</string>
+  <key>StandardErrorPath</key><string>{{LOG_DIR}}/tunnel.log</string>
+</dict>
+</plist>

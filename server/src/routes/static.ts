@@ -41,6 +41,9 @@ export function registerStaticRoutes(app: FastifyInstance, ctx: AppCtx): void {
     prefix: '/',
     index: ['index.html'],
     wildcard: false,
+    // 关掉 send 自带的 Cache-Control（默认 public, max-age=0），
+    // 否则会在 setHeaders 之后覆盖下面的 immutable 策略（04 §4）
+    cacheControl: false,
     setHeaders(reply, filePath) {
       const rel = path.relative(root, filePath).split(path.sep).join('/');
       if (rel === 'index.html') {
