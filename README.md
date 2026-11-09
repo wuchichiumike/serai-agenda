@@ -90,3 +90,23 @@ pnpm dev                        # server + web 并行 dev
 ```
 
 dsh 插件（`dsh-plugin/`）安装与用法见 [docs/08-dsh-plugin.md](docs/08-dsh-plugin.md)。
+
+## 多语言（i18n）
+
+前端全部界面文案集中在 `web/src/i18n/`：
+
+- `zh.ts` — 源语言目录（唯一真源），扁平点号 key（`nav/day/month/project/yearly/cards/review/calendar/activity/chat/login/settings/common/toast/picker…`），值支持 `{n}` 插值。
+- `en.ts` — 英文目录，`Catalog<typeof zh>` 类型强制 key 与 zh 完全对齐（漏译编译不过，parity 测试兜底）。
+- `index.ts` — 运行时：`t(key, params?)`、`getLang()/setLang()`（localStorage `sa.lang`，默认 `zh`）、`onLangChange()`、`LANGS` 注册表、日期本地化辅助（`WEEKDAYS`/`MONTHS`/`fmtDateLabel`）。
+
+语言入口在 **设置页**（`#/settings`，桌面左导航底部 / 移动「更多」sheet）；切换后当前视图、外壳导航、聊天面板立即重渲染并持久化。
+
+不翻译的数据边界：用户输入的一切内容（格子、清单、项目文本、change summary）、agent 回复正文、服务端 preview 标签。
+
+### 加第三种语言（三步）
+
+1. 复制 `en.ts` → `fr.ts`（结构 = `zh.ts`），把值翻译成目标语言；在 `index.ts` 的 `Lang` 联合类型与 `CATALOGS` 注册。
+2. 在 `index.ts` 的 `LANGS` 加 `{ code: 'fr', label: 'Français' }`（label 用语言自称，不翻译）。
+3. 补 `WEEKDAYS.fr`（周日起始 7 项）与 `MONTHS.fr`（12 项）数组；`fmtDateLabel` 里非 `zh/en` 的格式分支按需扩展。
+
+跑 `pnpm test`——`i18n.parity` 会校验 key 集合与 zh 完全一致。
