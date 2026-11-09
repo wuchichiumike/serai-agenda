@@ -68,4 +68,11 @@ describe.skipIf(!HAVE_DIST)('静态资源真实响应头（docs/04 §4，真 lis
     expect(r.headers.get('content-type')).toContain('text/html');
     expect(r.headers.get('cache-control')).toBe('no-cache');
   });
+
+  it('[Project-v2] /assets/* 缺失 → 404 no-store，绝不回退 index.html（部署窗口污染回归钉）', async () => {
+    const r = await fetch(`${BASE}/assets/index-nonexistent00.js`);
+    expect(r.status).toBe(404);
+    expect(r.headers.get('content-type') ?? '').not.toContain('text/html');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+  });
 });

@@ -24,6 +24,12 @@ export function registerStaticRoutes(app: FastifyInstance, ctx: AppCtx): void {
       reply.code(404).send({ error: { code: 'NotFound', message: '接口不存在' } });
       return;
     }
+    // [Project-v2] /assets/*（带 hash 的构建产物）缺失时绝不回退 index.html：
+    // 部署重启窗口里回退会把 HTML 当 JS/CSS 喂给浏览器/边缘缓存 → 整页 UI 丢失。
+    if (req.url.startsWith('/assets/')) {
+      reply.code(404).header('cache-control', 'no-store').send({ error: { code: 'NotFound', message: '资源不存在' } });
+      return;
+    }
     if (!existsSync(indexFile)) {
       reply.code(404).send({ error: { code: 'NotFound', message: 'Not Found' } });
       return;
