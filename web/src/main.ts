@@ -22,6 +22,7 @@ import * as store from './store.js';
 import * as status from './ui/status.js';
 import { viewSkeleton } from './ui/skeleton.js';
 import * as mobile from './ui/mobile.js';
+import * as mcalendar from './ui/mcalendar.js';
 import { WD_CN, esc } from './ui/widgets.js';
 import * as calendarView from './views/calendar.js';
 import * as cardsView from './views/cards.js';
@@ -110,7 +111,6 @@ function shellHtml(): string {
       <div class="m-crumbs" id="mCrumbs">
         <div class="crumbs-t" id="mCrumbsT"></div>
         <div class="crumbs-s" id="mCrumbsS"></div>
-        <input type="date" id="mDatePick" aria-label="选择日期">
       </div>
       <button class="nav-btn" id="mNextBtn" aria-label="下一个">›</button>
       <button class="today-btn" id="mTodayBtn">今天</button>
@@ -371,12 +371,6 @@ function updateMobileChrome(r: router.Route): void {
   if (t) t.textContent = title;
   if (s) s.textContent = sub;
   document.getElementById('mCrumbs')?.classList.toggle('pickable', r.view === 'day' || r.view === 'month');
-  const pick = document.getElementById('mDatePick');
-  if (pick instanceof HTMLInputElement) {
-    if (r.view === 'day' && r.date) pick.value = r.date;
-    else if (r.view === 'month' && r.date) pick.value = `${r.date}-01`;
-    else if (r.date && r.date.length === 4) pick.value = `${r.date}-01-01`;
-  }
   const todayBtn = document.getElementById('mTodayBtn');
   if (todayBtn)
     todayBtn.textContent = r.view === 'day' ? '今天' : r.view === 'month' ? '本月' : '今年';
@@ -459,13 +453,11 @@ function mountShell(): void {
     mobile.mobileUi.monthSel = null;
     router.go(todayRoute(router.currentRoute()));
   });
-  document.getElementById('mDatePick')?.addEventListener('change', (e) => {
-    const el = e.target as HTMLInputElement;
-    if (!el.value) return;
-    mobile.mobileUi.monthSel = el.value;
+  document.getElementById('mCrumbs')?.addEventListener('click', () => {
+    // 面包屑点开自定义选择器（day → 月历，month → 年宫格）；其它视图不可点
     const r = router.currentRoute();
-    if (r.view === 'month') router.go({ view: 'month', date: el.value.slice(0, 7) });
-    else router.go({ view: 'day', date: el.value });
+    if (r.view === 'day' && r.date) mcalendar.openDayPicker(r.date);
+    else if (r.view === 'month' && r.date) mcalendar.openMonthPicker(r.date);
   });
   document.getElementById('mFab')?.addEventListener('click', () => chat.setOpen(true));
   document.getElementById('chatScrim')?.addEventListener('click', () => chat.setOpen(false));
@@ -497,6 +489,7 @@ function mountShell(): void {
     if (m) {
       chat.setOpen(false);
       mobile.closeMore();
+      mcalendar.closeSheet();
     }
     void renderRoute(router.currentRoute(), true);
   });
