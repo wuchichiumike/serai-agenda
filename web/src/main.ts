@@ -73,7 +73,7 @@ function shellHtml(): string {
 <div class="app chat-open" id="app">
   <aside class="nav">
     <div class="brand">
-      <div class="brand-mark">◇</div>
+      <img class="brand-mark brand-logo" src="logo.jpg" alt="SerAI" width="40" height="40">
       <div>
         <div class="brand-name">SerAI Agenda</div>
         <div class="brand-sub">个人日程手账</div>
@@ -149,6 +149,7 @@ function shellHtml(): string {
 <div class="scrim" id="moreScrim"></div>
 <div class="sheet-pop" id="moreSheet">
   <div class="grabber"></div>
+  <div class="more-head"><img class="more-logo" src="logo.jpg" alt="SerAI" width="32" height="32"><span>SerAI Agenda</span></div>
   <div class="more-list">
     <button data-view="cards"><span class="ico">❒</span><span><b>阅读 / 电影</b><small>阅读卡、电影卡</small></span><span class="go">›</span></button>
     <button data-view="review"><span class="ico">✎</span><span><b>This Year</b><small>年度回顾与自动统计</small></span><span class="go">›</span></button>

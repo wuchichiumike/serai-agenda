@@ -29,6 +29,7 @@ input, textarea { font: inherit; color: inherit; }
 .nav { border-right: 1px solid var(--line); background: var(--paper-2); display: flex; flex-direction: column; padding: 18px 12px; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px 18px; }
 .brand-mark { width: 34px; height: 34px; border-radius: 10px; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-size: 18px; }
+.brand-logo { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; flex: none; }
 .brand-name { font-family: var(--serif); font-size: 18px; font-weight: 600; letter-spacing: .5px; }
 .brand-sub { font-size: 11px; color: var(--ink-3); }
 .nav nav { display: flex; flex-direction: column; gap: 2px; }
@@ -230,6 +231,7 @@ input, textarea { font: inherit; color: inherit; }
 /* ===== Phase 3 追加（docs/06 §10；配色和圆角只用已有 CSS 变量） ===== */
 
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-logo { width: 120px; height: 120px; border: 0; border-radius: 0; object-fit: cover; margin-bottom: 18px; }
 .login-wrap .sheet { width: 320px; display: flex; flex-direction: column; }
 .login-wrap input { width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; background: var(--paper-2); outline: none; }
 .login-wrap input:focus { border-color: var(--accent); }
@@ -329,6 +331,9 @@ body.embed .logout-btn { display: none; }
   .more-list b { display: block; font-family: var(--serif); font-size: 16px; }
   .more-list small { color: var(--ink-3); font-size: 12px; }
   .more-list .go { margin-left: auto; color: var(--ink-3); font-size: 20px; }
+  .more-head { display: flex; align-items: center; gap: 10px; padding: 6px 4px 2px; }
+  .more-logo { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; flex: none; }
+  .more-head span { font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: .5px; }
 
   /* 纸面元素（手机版尺寸） */
   .sheet { padding: 14px 14px; }

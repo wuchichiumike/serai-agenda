@@ -11,9 +11,9 @@ export function mount(onSuccess: () => void): void {
   if (!root) return;
   root.innerHTML = `
   <div class="login-wrap">
+    <img class="login-logo" src="logo.jpg" alt="SerAI Agenda" width="120" height="120">
     <div class="sheet">
       <div class="brand" style="padding-bottom:8px">
-        <div class="brand-mark">◇</div>
         <div>
           <div class="brand-name">SerAI Agenda</div>
           <div class="brand-sub">登录</div>
