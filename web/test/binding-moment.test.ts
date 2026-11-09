@@ -52,12 +52,12 @@ vi.mock('../src/ui/toast.js', () => ({ toast: vi.fn() }));
 
 import { wire } from '../src/binding.js';
 
-function mount(): HTMLElement {
+function mount(initial = ''): HTMLElement {
   document.body.innerHTML = `
     <div id="root">
       <div class="sheet">
         <div class="sheet-title">难忘的瞬间</div>
-        <textarea data-bind="year:2026:moments" data-scope="year:2026"></textarea>
+        <textarea data-bind="year:2026:moments" data-scope="year:2026">${initial}</textarea>
         <button class="add-row" data-act="add-moment">＋ 添加</button>
       </div>
     </div>`;
@@ -91,9 +91,9 @@ describe('wire · add-moment（[UI-tweak] 难忘的瞬间添加按钮）', () =>
     expect(ta.selectionStart).toBe(2);
   });
 
-  it('已有 moments：续接「\\n· 」项目符号', () => {
+  it('已有 moments：续接「\\n· 」项目符号（textarea 现值为基底）', () => {
     peeked = { moments: '· 看完一场好电影' };
-    const root = mount();
+    const root = mount('· 看完一场好电影');
     root.querySelector<HTMLButtonElement>('[data-act="add-moment"]')!.click();
     expect(enqueued[0]!.op).toEqual({
       op: 'year.patch',
@@ -106,6 +106,18 @@ describe('wire · add-moment（[UI-tweak] 难忘的瞬间添加按钮）', () =>
     const ta = root.querySelector('textarea')!;
     expect(ta.value).toBe('· 看完一场好电影\n· ');
     expect(ta.selectionStart).toBe(ta.value.length);
+  });
+
+  it('连点两次（SSE 失效缓存竞态回归）：第二条续接不丢失', () => {
+    // 竞态场景：第一次点击后 store 缓存被 SSE 失效（peek 返回 undefined），
+    // 必须以 textarea 现值为基底追加，否则连点只留一条。
+    peeked = undefined;
+    const root = mount();
+    const btn = root.querySelector<HTMLButtonElement>('[data-act="add-moment"]')!;
+    btn.click();
+    btn.click();
+    expect(enqueued.map((e) => (e.op as { moments: string }).moments)).toEqual(['· ', '· \n· ']);
+    expect(root.querySelector('textarea')!.value).toBe('· \n· ');
   });
 
   it('store 无缓存时按空串起头', () => {

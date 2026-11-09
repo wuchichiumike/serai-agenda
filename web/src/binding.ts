@@ -969,7 +969,10 @@ export function wire(root: HTMLElement): void {
         const year = Number(p[1]);
         if (p[0] !== 'year' || p[2] !== 'moments' || !Number.isInteger(year)) return;
         const scope = `year:${year}`;
-        const cur = store.peek<YearView>(scope)?.moments ?? '';
+        // 以 textarea 当前显示值为基底追加（用户所见即真源）：
+        // store.peek 在「SSE change 事件先于 POST 响应到达 → 缓存失效」的竞态下会读到空，
+        // 导致连点两次只留一条。textarea 与 applyLocal 同步更新，不受缓存失效影响。
+        const cur = ta?.value ?? store.peek<YearView>(scope)?.moments ?? '';
         const next = cur ? `${cur}\n· ` : '· ';
         const op: Op = { op: 'year.patch', year, moments: next };
         sync.enqueue(op, { coalesceKey: `years:${year}#moments`, debounceMs: 0, scope });
