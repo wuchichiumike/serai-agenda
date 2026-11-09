@@ -573,3 +573,12 @@ body.embed .logout-btn { display: none; }
   .icon-btn { width: 36px; height: 36px; }
   .diamonds button { width: 26px; }
 }
+
+/* —— 设置页（[i18n] 新增，仅 .settings-* 规则）—— */
+.settings-sheet { max-width: 560px; }
+.settings-group { padding: 4px 0 2px; }
+.settings-label { font-family: var(--serif); font-weight: 600; font-size: 15px; margin-bottom: 10px; }
+.settings-opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.settings-opt { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
+.settings-opt.on { border-color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+.settings-hint { margin-top: 10px; font-size: 12px; }

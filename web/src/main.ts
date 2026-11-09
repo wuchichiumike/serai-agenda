@@ -23,7 +23,7 @@ import * as status from './ui/status.js';
 import { viewSkeleton } from './ui/skeleton.js';
 import * as mobile from './ui/mobile.js';
 import * as mcalendar from './ui/mcalendar.js';
-import { WD_CN, esc } from './ui/widgets.js';
+import { esc } from './ui/widgets.js';
 import * as calendarView from './views/calendar.js';
 import * as cardsView from './views/cards.js';
 import * as dayView from './views/day.js';
@@ -31,28 +31,32 @@ import * as monthView from './views/month.js';
 import * as projectView from './views/project.js';
 import * as reviewView from './views/review.js';
 import * as yearlyView from './views/yearly.js';
+import * as settingsView from './views/settings.js';
+import { monthAt, t, wdAt, onLangChange } from './i18n/index.js';
 
-const TITLES: Record<router.RouteView, string> = {
-  day: 'DATE 日计划',
-  month: 'Monthly Plan',
-  project: 'Project',
-  yearly: 'Yearly Plan',
-  cards: '阅读卡 / 电影卡',
-  review: 'This Year',
-  calendar: '三年年历 2026—2028',
-  activity: '最近修改',
+const TITLE_KEYS: Record<router.RouteView, string> = {
+  day: 'title.day',
+  month: 'title.month',
+  project: 'title.project',
+  yearly: 'title.yearly',
+  cards: 'title.cards',
+  review: 'title.review',
+  calendar: 'title.calendar',
+  activity: 'title.activity',
+  settings: 'title.settings',
 };
 
 /** 手机版顶栏标题（Phone browsing TITLES；day/month 用日期做主标题） */
-const MOBILE_TITLES: Record<router.RouteView, string> = {
-  day: '',
-  month: '',
-  project: 'Project',
-  yearly: '年计划',
-  cards: '阅读 / 电影',
-  review: 'This Year',
-  calendar: '三年年历',
-  activity: '最近修改',
+const MOBILE_TITLE_KEYS: Record<router.RouteView, string> = {
+  day: 'mtitle.day',
+  month: 'mtitle.month',
+  project: 'mtitle.project',
+  yearly: 'mtitle.yearly',
+  cards: 'mtitle.cards',
+  review: 'mtitle.review',
+  calendar: 'mtitle.calendar',
+  activity: 'mtitle.activity',
+  settings: 'mtitle.settings',
 };
 
 /** 手机版视图模板（views/*.ts 的 renderMobile；桌面 render 原样保留） */
@@ -67,6 +71,7 @@ const MOBILE_VIEWS: Record<
   cards: { render: (r) => cardsView.renderMobile(r) },
   review: { render: (r) => reviewView.renderMobile(r) },
   calendar: { render: (r) => calendarView.renderMobile(r) },
+  settings: { render: (r) => settingsView.renderMobile(r) },
 };
 
 function shellHtml(): string {
@@ -77,21 +82,22 @@ function shellHtml(): string {
       <img class="brand-mark brand-logo" src="logo-320.png" alt="SerAI" width="40" height="40">
       <div>
         <div class="brand-name">SerAI Agenda</div>
-        <div class="brand-sub">个人日程手账</div>
+        <div class="brand-sub" data-i18n="shell.brandSub">${t('shell.brandSub')}</div>
       </div>
     </div>
     <nav id="navList">
-      <button data-view="day" class="active"><span class="ico">☼</span>DATE 日计划</button>
-      <button data-view="month"><span class="ico">▦</span>Monthly Plan</button>
-      <button data-view="project"><span class="ico">◈</span>Project</button>
-      <button data-view="yearly"><span class="ico">✦</span>Yearly Plan</button>
-      <button data-view="cards"><span class="ico">❒</span>阅读 / 电影</button>
-      <button data-view="review"><span class="ico">✎</span>This Year</button>
-      <button data-view="calendar"><span class="ico">◫</span>三年年历</button>
+      <button data-view="day" class="active"><span class="ico">☼</span><span data-i18n="shell.nav.day">${t('shell.nav.day')}</span></button>
+      <button data-view="month"><span class="ico">▦</span><span data-i18n="shell.nav.month">${t('shell.nav.month')}</span></button>
+      <button data-view="project"><span class="ico">◈</span><span data-i18n="shell.nav.project">${t('shell.nav.project')}</span></button>
+      <button data-view="yearly"><span class="ico">✦</span><span data-i18n="shell.nav.yearly">${t('shell.nav.yearly')}</span></button>
+      <button data-view="cards"><span class="ico">❒</span><span data-i18n="shell.nav.cards">${t('shell.nav.cards')}</span></button>
+      <button data-view="review"><span class="ico">✎</span><span data-i18n="shell.nav.review">${t('shell.nav.review')}</span></button>
+      <button data-view="calendar"><span class="ico">◫</span><span data-i18n="shell.nav.calendar">${t('shell.nav.calendar')}</span></button>
     </nav>
     <div class="nav-foot">
-      <button class="ghost small" id="activityBtn" style="width:100%">◷ 最近修改</button>
-      <button class="ghost small logout-btn" id="logoutBtn" style="width:100%;margin-top:6px">退出登录</button>
+      <button class="ghost small" id="activityBtn" style="width:100%" data-i18n="shell.nav.activity">${t('shell.nav.activity')}</button>
+      <button class="ghost small" id="settingsBtn" style="width:100%;margin-top:6px" data-i18n="shell.nav.settings">${t('shell.nav.settings')}</button>
+      <button class="ghost small logout-btn" id="logoutBtn" style="width:100%;margin-top:6px" data-i18n="shell.logout">${t('shell.logout')}</button>
     </div>
   </aside>
 
@@ -101,19 +107,19 @@ function shellHtml(): string {
       <div class="top-actions">
         <span class="save-status" id="saveStatus"></span>
         <button class="ghost" id="prevBtn">‹</button>
-        <button class="ghost" id="todayBtn">今天</button>
+        <button class="ghost" id="todayBtn" data-i18n="shell.today">${t('shell.today')}</button>
         <button class="ghost" id="nextBtn">›</button>
         <button class="primary" id="toggleChat">✦ Agent</button>
       </div>
     </header>
     <header class="m-topbar" id="mTopbar">
-      <button class="nav-btn" id="mPrevBtn" aria-label="上一个">‹</button>
+      <button class="nav-btn" id="mPrevBtn" aria-label="${t('shell.prevAria')}" data-i18n-aria="shell.prevAria">‹</button>
       <div class="m-crumbs" id="mCrumbs">
         <div class="crumbs-t" id="mCrumbsT"></div>
         <div class="crumbs-s" id="mCrumbsS"></div>
       </div>
-      <button class="nav-btn" id="mNextBtn" aria-label="下一个">›</button>
-      <button class="today-btn" id="mTodayBtn">今天</button>
+      <button class="nav-btn" id="mNextBtn" aria-label="${t('shell.nextAria')}" data-i18n-aria="shell.nextAria">›</button>
+      <button class="today-btn" id="mTodayBtn" data-i18n="shell.todayMobile">${t('shell.todayMobile')}</button>
     </header>
     <section class="view" id="view"></section>
   </main>
@@ -122,30 +128,30 @@ function shellHtml(): string {
     <div class="grabber" id="chatGrab"></div>
     <header class="chat-head">
       <div>
-        <div class="chat-title">日程助手</div>
-        <div class="chat-sub">用自然语言修改日程，确认后才写入</div>
+        <div class="chat-title">${t('chat.title')}</div>
+        <div class="chat-sub" data-i18n="chat.sub">${t('chat.sub')}</div>
       </div>
       <div class="chat-head-btns">
-        <button class="chat-new" id="newChat" title="开启新对话，当前对话将归档保留 7 天">＋ 新对话</button>
+        <button class="chat-new" id="newChat" title="${t('chat.newTitle')}" data-i18n="chat.new" data-i18n-title="chat.newTitle">${t('chat.new')}</button>
         <button class="ghost small" id="closeChat">✕</button>
       </div>
     </header>
     <div class="chat-body" id="chatBody"></div>
     <div class="chips" id="chips"></div>
     <form class="chat-input" id="chatForm">
-      <textarea id="chatText" rows="2" placeholder="例如：明天下午3点和导师开会；把今天9点的事移到10点"></textarea>
-      <button class="primary" type="submit">发送</button>
+      <textarea id="chatText" rows="2" placeholder="${t('chat.inputPh')}" data-i18n-ph="chat.inputPh"></textarea>
+      <button class="primary" type="submit" data-i18n="chat.send">${t('chat.send')}</button>
     </form>
   </aside>
 
-  <button class="fab" id="mFab" aria-label="打开日程助手">✦</button>
+  <button class="fab" id="mFab" aria-label="${t('shell.openAssistantAria')}" data-i18n-aria="shell.openAssistantAria">✦</button>
 
   <nav class="tabbar" id="mTabbar">
-    <button data-view="day"><span class="ico">☼</span><span>日计划</span></button>
-    <button data-view="month"><span class="ico">▦</span><span>月计划</span></button>
-    <button data-view="project"><span class="ico">◈</span><span>项目</span></button>
-    <button data-view="yearly"><span class="ico">✦</span><span>年计划</span></button>
-    <button data-view="more"><span class="ico">⋯</span><span>更多</span></button>
+    <button data-view="day"><span class="ico">☼</span><span data-i18n="shell.tab.day">${t('shell.tab.day')}</span></button>
+    <button data-view="month"><span class="ico">▦</span><span data-i18n="shell.tab.month">${t('shell.tab.month')}</span></button>
+    <button data-view="project"><span class="ico">◈</span><span data-i18n="shell.tab.project">${t('shell.tab.project')}</span></button>
+    <button data-view="yearly"><span class="ico">✦</span><span data-i18n="shell.tab.yearly">${t('shell.tab.yearly')}</span></button>
+    <button data-view="more"><span class="ico">⋯</span><span data-i18n="shell.tab.more">${t('shell.tab.more')}</span></button>
   </nav>
 </div>
 <div class="scrim chat-scrim" id="chatScrim"></div>
@@ -154,13 +160,30 @@ function shellHtml(): string {
   <div class="grabber"></div>
   <div class="more-head"><img class="more-logo" src="logo-320.png" alt="SerAI" width="32" height="32"><span>SerAI Agenda</span></div>
   <div class="more-list">
-    <button data-view="cards"><span class="ico">❒</span><span><b>阅读 / 电影</b><small>阅读卡、电影卡</small></span><span class="go">›</span></button>
-    <button data-view="review"><span class="ico">✎</span><span><b>This Year</b><small>年度回顾与自动统计</small></span><span class="go">›</span></button>
-    <button data-view="calendar"><span class="ico">◫</span><span><b>三年年历</b><small>2026 — 2028</small></span><span class="go">›</span></button>
-    <button data-view="activity"><span class="ico">◷</span><span><b>最近修改</b><small>变更历史与撤销</small></span><span class="go">›</span></button>
+    <button data-view="cards"><span class="ico">❒</span><span><b data-i18n="shell.more.cards">${t('shell.more.cards')}</b><small data-i18n="shell.more.cardsSub">${t('shell.more.cardsSub')}</small></span><span class="go">›</span></button>
+    <button data-view="review"><span class="ico">✎</span><span><b data-i18n="shell.more.review">${t('shell.more.review')}</b><small data-i18n="shell.more.reviewSub">${t('shell.more.reviewSub')}</small></span><span class="go">›</span></button>
+    <button data-view="calendar"><span class="ico">◫</span><span><b data-i18n="shell.more.calendar">${t('shell.more.calendar')}</b><small data-i18n="shell.more.calendarSub">${t('shell.more.calendarSub')}</small></span><span class="go">›</span></button>
+    <button data-view="activity"><span class="ico">◷</span><span><b data-i18n="shell.more.activity">${t('shell.more.activity')}</b><small data-i18n="shell.more.activitySub">${t('shell.more.activitySub')}</small></span><span class="go">›</span></button>
+    <button data-view="settings"><span class="ico">⚙</span><span><b data-i18n="shell.more.settings">${t('shell.more.settings')}</b><small data-i18n="shell.more.settingsSub">${t('shell.more.settingsSub')}</small></span><span class="go">›</span></button>
   </div>
 </div>
 <div class="toast" id="toast"></div>`;
+}
+
+/** 语言切换后刷新外壳静态文案（不重建 DOM，保留输入/滚动/面板状态） */
+function localizeShell(): void {
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.getAttribute('data-i18n') ?? '');
+  });
+  document.querySelectorAll<HTMLElement>('[data-i18n-ph]').forEach((el) => {
+    el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph') ?? ''));
+  });
+  document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria') ?? ''));
+  });
+  document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => {
+    el.setAttribute('title', t(el.getAttribute('data-i18n-title') ?? ''));
+  });
 }
 
 let viewEl: HTMLElement | null = null;
@@ -212,7 +235,7 @@ function showStaleHint(el: HTMLElement): void {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'stale-hint';
-  b.textContent = '有新的修改，点击刷新';
+  b.textContent = t('shell.staleHint');
   b.addEventListener('click', () => {
     b.remove();
     void renderRoute(router.currentRoute());
@@ -257,6 +280,8 @@ function routeScopes(r: router.Route): string[] {
       return ['calendar:marks'];
     case 'activity':
       return ['changes'];
+    case 'settings':
+      return [];
   }
 }
 
@@ -288,6 +313,7 @@ async function renderRoute(raw: router.Route, isNav = false): Promise<void> {
             cards: cardsView,
             review: reviewView,
             calendar: calendarView,
+            settings: settingsView,
           })[r.view].render(r);
   } catch (e) {
     clearTimeout(skel);
@@ -307,16 +333,22 @@ async function renderRoute(raw: router.Route, isNav = false): Promise<void> {
     r.view === 'day' && r.date
       ? (() => {
           const p = parseYmd(r.date);
-          return p ? `周${WD_CN[weekdaySundayFirst(p.year, p.month, p.day)]}` : '';
+          return p
+            ? t('crumb.weekday', { wd: wdAt(weekdaySundayFirst(p.year, p.month, p.day)) })
+            : '';
         })()
       : r.view === 'month' && r.date
-        ? `${r.date.slice(0, 4)} 年 ${Number(r.date.slice(5, 7))} 月`
+        ? t('crumb.month', {
+            y: r.date.slice(0, 4),
+            m: Number(r.date.slice(5, 7)),
+            mn: monthAt(Number(r.date.slice(5, 7))),
+          })
         : r.view === 'yearly' || r.view === 'cards' || r.view === 'review'
           ? (r.date ?? '')
           : '';
-  if (crumbs) crumbs.innerHTML = `${TITLES[r.view]}<small>${esc(sub)}</small>`;
-  document.querySelectorAll<HTMLElement>('#navList button, #activityBtn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.view === r.view || (b.id === 'activityBtn' && r.view === 'activity'));
+  if (crumbs) crumbs.innerHTML = `${t(TITLE_KEYS[r.view])}<small>${esc(sub)}</small>`;
+  document.querySelectorAll<HTMLElement>('#navList button, #activityBtn, #settingsBtn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === r.view || ((b.id === 'activityBtn' && r.view === 'activity') || (b.id === 'settingsBtn' && r.view === 'settings')));
   });
   const nav = ['day', 'month', 'yearly', 'cards', 'review'].includes(r.view);
   for (const id of ['prevBtn', 'nextBtn', 'todayBtn']) {
@@ -350,37 +382,48 @@ async function renderRoute(raw: router.Route, isNav = false): Promise<void> {
 
 /** 手机版顶栏标题/日期选择/今天按钮 + tab bar 与 more sheet 的选中态（原型 render()） */
 function updateMobileChrome(r: router.Route): void {
-  let title = MOBILE_TITLES[r.view];
+  let title = t(MOBILE_TITLE_KEYS[r.view]);
   let sub = '';
   if (r.view === 'day' && r.date) {
     const p = parseYmd(r.date);
     if (p) {
-      title = `${p.month}月${p.day}日`;
-      sub = `${p.year} · 周${WD_CN[weekdaySundayFirst(p.year, p.month, p.day)]}`;
+      title = t('crumb.mobileDay', { m: p.month, d: p.day });
+      sub = t('crumb.mobileDaySub', {
+        y: p.year,
+        wd: wdAt(weekdaySundayFirst(p.year, p.month, p.day)),
+      });
     }
   } else if (r.view === 'month' && r.date) {
-    title = `${r.date.slice(0, 4)}年${Number(r.date.slice(5, 7))}月`;
-    sub = 'MONTHLY PLAN';
+    const m = Number(r.date.slice(5, 7));
+    title = t('crumb.mobileMonth', { y: r.date.slice(0, 4), m, mn: monthAt(m) });
+    sub = t('crumb.monthlyPlan');
   } else if (r.view === 'yearly' || r.view === 'cards' || r.view === 'review') {
     sub = r.date ?? '';
   } else if (r.view === 'project') {
     const list = store.peek<ProjectBrief[]>('projects');
-    sub = list ? `${list.length} 个项目` : '';
+    sub = list ? t('crumb.projects', { n: list.length }) : '';
   } else if (r.view === 'calendar') {
     sub = '2026 — 2028';
   }
-  const t = document.getElementById('mCrumbsT');
+  const tEl = document.getElementById('mCrumbsT');
   const s = document.getElementById('mCrumbsS');
-  if (t) t.textContent = title;
+  if (tEl) tEl.textContent = title;
   if (s) s.textContent = sub;
   document.getElementById('mCrumbs')?.classList.toggle('pickable', r.view === 'day' || r.view === 'month');
   const todayBtn = document.getElementById('mTodayBtn');
   if (todayBtn)
-    todayBtn.textContent = r.view === 'day' ? '今天' : r.view === 'month' ? '本月' : '今年';
+    todayBtn.textContent =
+      r.view === 'day'
+        ? t('shell.todayMobile')
+        : r.view === 'month'
+          ? t('shell.thisMonthMobile')
+          : t('shell.thisYearMobile');
   document
     .getElementById('mTopbar')
     ?.classList.toggle('no-nav', !['day', 'month', 'yearly', 'cards', 'review'].includes(r.view));
-  const tab = ['cards', 'review', 'calendar', 'activity'].includes(r.view) ? 'more' : r.view;
+  const tab = ['cards', 'review', 'calendar', 'activity', 'settings'].includes(r.view)
+    ? 'more'
+    : r.view;
   document.querySelectorAll<HTMLElement>('#mTabbar button').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === tab);
   });
@@ -425,6 +468,9 @@ function mountShell(): void {
   });
   document.getElementById('activityBtn')?.addEventListener('click', () => {
     router.go({ view: 'activity' });
+  });
+  document.getElementById('settingsBtn')?.addEventListener('click', () => {
+    router.go({ view: 'settings' });
   });
   document.getElementById('prevBtn')?.addEventListener('click', () => {
     router.go(router.shift(router.currentRoute(), -1));
@@ -507,6 +553,12 @@ function mountShell(): void {
     }
     if (affectsRoute(router.currentRoute(), scopes))
       void renderRoute(router.currentRoute());
+  });
+  // 语言切换：外壳静态文案 + 当前视图 + 聊天面板立即重渲染
+  onLangChange(() => {
+    localizeShell();
+    chat.refresh();
+    void renderRoute(router.currentRoute());
   });
 }
 

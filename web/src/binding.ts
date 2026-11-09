@@ -19,6 +19,7 @@ import type {
 import * as api from './api.js';
 import { ApiError } from './api.js';
 import { consumeGhost } from './ghost.js';
+import { setLang, t, type Lang } from './i18n/index.js';
 import * as router from './router.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
@@ -719,18 +720,18 @@ export async function undoChange(id: string): Promise<void> {
   try {
     const res = await send({});
     store.invalidate(res.scopes);
-    toast('已撤销');
+    toast(t('toast.undone'));
     rerender();
   } catch (e) {
     if (e instanceof ApiError && e.code === 'UndoConflict') {
       const keys = Array.isArray(e.details['keys'])
-        ? (e.details['keys'] as string[]).join('、')
+        ? (e.details['keys'] as string[]).join(t('common.listSep'))
         : '';
-      if (!confirm(`这些内容之后又被修改过：${keys} 仍要撤销吗？`)) return;
+      if (!confirm(t('toast.undoConflict', { keys }))) return;
       try {
         const res = await send({ force: true });
         store.invalidate(res.scopes);
-        toast('已撤销');
+        toast(t('toast.undone'));
         rerender();
       } catch (e2) {
         toast(errMsg(e2));
@@ -752,7 +753,7 @@ async function newProject(): Promise<void> {
 }
 
 async function delProject(id: string): Promise<void> {
-  if (!id || !confirm('删除这个项目？')) return;
+  if (!id || !confirm(t('toast.delProjectConfirm'))) return;
   try {
     // 先落盘该项目在队列里的待写 Op（如标题防抖），再删除，避免 patch 落在 delete 后 404
     await sync.flush();
@@ -762,9 +763,9 @@ async function delProject(id: string): Promise<void> {
     store.invalidate(res.scopes);
     if (res.changeId) {
       const cid = res.changeId;
-      toast('已删除项目', { label: '撤销', onClick: () => void undoChange(cid) });
+      toast(t('toast.projectDeleted'), { label: t('toast.undo'), onClick: () => void undoChange(cid) });
     } else {
-      toast('已删除项目');
+      toast(t('toast.projectDeleted'));
     }
     const list = await store.projects();
     router.go(list[0] ? { view: 'project', id: list[0].id } : { view: 'project' });
@@ -920,7 +921,10 @@ export function wire(root: HTMLElement): void {
         const count = sheet?.querySelector<HTMLElement>('.habit-count');
         if (m && count) {
           const dim = Number(sheet?.dataset.dim ?? 0);
-          count.textContent = `已打卡 ${m.habits[idx]?.checked.length ?? 0} / ${dim} 天`;
+          count.textContent = t('month.habitCount', {
+            n: m.habits[idx]?.checked.length ?? 0,
+            d: dim,
+          });
         }
         return;
       }
@@ -985,6 +989,11 @@ export function wire(root: HTMLElement): void {
       case 'undo-change':
         void undoChange(el.dataset.id ?? '');
         return;
+      case 'set-lang': {
+        const l = el.dataset.lang as Lang | undefined;
+        if (l === 'zh' || l === 'en') setLang(l); // onLangChange 订阅方负责全局重渲染
+        return;
+      }
       default:
         return;
     }

@@ -14,6 +14,7 @@ import * as api from '../api.js';
 import { ApiError } from '../api.js';
 import { undoChange } from '../binding.js';
 import * as embed from '../embed.js';
+import { t } from '../i18n/index.js';
 import * as router from '../router.js';
 import * as store from '../store.js';
 import { toast } from '../ui/toast.js';
@@ -40,15 +41,15 @@ function viewContext(): { name: string; date: string } {
 /* —— 提案卡片渲染（沿用 prototype 的 .msg / .proposal 样式和 opHtml 结构）—— */
 
 const OP_TAG: Record<OpPreview['kind'], [string, string]> = {
-  add: ['add', '新增'],
-  mod: ['mod', '修改'],
-  del: ['del', '删除'],
-  move: ['mod', '移动'],
-  todo: ['add', '待办'],
+  add: ['add', 'chat.op.add'],
+  mod: ['mod', 'chat.op.mod'],
+  del: ['del', 'chat.op.del'],
+  move: ['mod', 'chat.op.move'],
+  todo: ['add', 'chat.op.todo'],
 };
 
 function opHtml(o: OpPreview): string {
-  const [cls, name] = OP_TAG[o.kind];
+  const [cls, nameKey] = OP_TAG[o.kind];
   const body = [
     `<span class="muted">${esc(o.label)}</span>`,
     o.before !== undefined || o.after !== undefined
@@ -56,15 +57,15 @@ function opHtml(o: OpPreview): string {
       : '',
     o.warn ? `<br><span class="muted">${esc(o.warn)}</span>` : '',
   ].join('');
-  return `<div class="op"><span class="tag ${cls}">${name}</span><div>${body}</div></div>`;
+  return `<div class="op"><span class="tag ${cls}">${t(nameKey)}</span><div>${body}</div></div>`;
 }
 
 const STATUS_TEXT: Record<ProposalView['status'], string> = {
-  pending: '待确认',
-  applied: '已应用',
-  discarded: '已放弃',
-  undone: '已撤销',
-  stale: '已过期',
+  pending: 'chat.status.pending',
+  applied: 'chat.status.applied',
+  discarded: 'chat.status.discarded',
+  undone: 'chat.status.undone',
+  stale: 'chat.status.stale',
 };
 
 function renderMessage(m: Msg): string {
@@ -74,14 +75,14 @@ function renderMessage(m: Msg): string {
   const st = p.status;
   const actions =
     st === 'pending'
-      ? `<button class="ghost small" data-chat="discard" data-id="${p.id}">放弃</button><button class="primary small" data-chat="apply" data-id="${p.id}">应用</button>`
+      ? `<button class="ghost small" data-chat="discard" data-id="${p.id}">${t('chat.discard')}</button><button class="primary small" data-chat="apply" data-id="${p.id}">${t('chat.apply')}</button>`
       : st === 'applied'
-        ? `<button class="ghost small" data-chat="view" data-id="${p.id}">查看</button><button class="ghost small" data-chat="undo" data-id="${p.id}">撤销</button>`
+        ? `<button class="ghost small" data-chat="view" data-id="${p.id}">${t('chat.view')}</button><button class="ghost small" data-chat="undo" data-id="${p.id}">${t('chat.undo')}</button>`
         : '';
   return `<div class="proposal ${st}">
-    <div class="ph"><span>变更提案 · ${p.preview.length} 项</span><span>${STATUS_TEXT[st]}</span></div>
+    <div class="ph"><span>${t('chat.proposalTitle', { n: p.preview.length })}</span><span>${t(STATUS_TEXT[st])}</span></div>
     ${p.preview.map(opHtml).join('')}
-    ${st === 'stale' ? '<div class="pa"><span class="stale-hint">数据已变化，请重新描述</span></div>' : ''}
+    ${st === 'stale' ? `<div class="pa"><span class="stale-hint">${t('chat.staleHint')}</span></div>` : ''}
     <div class="pa">${actions}</div>
   </div>`;
 }
@@ -91,8 +92,16 @@ function renderChat(): void {
   if (!body) return;
   body.innerHTML =
     msgs.map(renderMessage).join('') +
-    (typing ? '<div class="typing">助手正在思考…</div>' : '');
+    (typing ? `<div class="typing">${t('chat.typing')}</div>` : '');
   body.scrollTop = body.scrollHeight;
+}
+
+function renderChips(): void {
+  const chips = document.getElementById('chips');
+  if (!chips) return;
+  chips.innerHTML = [0, 1, 2, 3, 4, 5]
+    .map((i) => `<button>${esc(t(`chat.chip.${i}`))}</button>`)
+    .join('');
 }
 
 /* —— SSE 逐事件解析（不能用 EventSource，它只支持 GET）—— */
@@ -134,12 +143,11 @@ export async function readSse(
 /* —— 会话与发送 —— */
 
 /** 历史加载网络失败时的只读提示行（下次 send 的 ensureConv 会重试） */
-const LOAD_FAIL_TEXT = '历史加载失败，将重试';
-
 function noteLoadFail(): void {
+  const text = t('chat.loadFail');
   const last = msgs[msgs.length - 1];
-  if (last && last.role === 'bot' && last.text.includes(LOAD_FAIL_TEXT)) return;
-  msgs.push({ role: 'bot', text: LOAD_FAIL_TEXT });
+  if (last && last.role === 'bot' && last.text.includes(text)) return;
+  msgs.push({ role: 'bot', text });
   renderChat();
 }
 
@@ -217,7 +225,7 @@ async function send(text: string): Promise<void> {
         upsertBot(botText);
       } else if (event === 'tool') {
         const d = data as { name: string; status: string };
-        if (d.status === 'start') upsertBot(`${botText}\n正在查询日程…`.trim());
+        if (d.status === 'start') upsertBot(`${botText}\n${t('chat.querying')}`.trim());
       } else if (event === 'proposal') {
         msgs.push({ role: 'proposal', proposal: data as ProposalView });
         renderChat();
@@ -225,17 +233,17 @@ async function send(text: string): Promise<void> {
         const d = data as { code: string; message: string };
         if (d.code === 'ProposalStale') markStale();
         else {
-          botText = botText || d.message || '出错了';
+          botText = botText || d.message || t('chat.error');
           upsertBot(botText);
         }
       }
     });
-    if (!botText && !msgs.some((m) => m.role === 'proposal')) upsertBot('（无回复）');
+    if (!botText && !msgs.some((m) => m.role === 'proposal')) upsertBot(t('chat.noReply'));
   } catch (e) {
     const ph =
       e instanceof ApiError && e.code === 'Conflict'
-        ? '上一条回复还在进行中，稍后再试。'
-        : `发送失败：${e instanceof Error ? e.message : String(e)}`;
+        ? t('chat.busy')
+        : t('chat.sendFail', { msg: e instanceof Error ? e.message : String(e) });
     upsertBot(ph);
   } finally {
     typing = false;
@@ -291,7 +299,7 @@ async function discard(p: ProposalView): Promise<void> {
     await api.post<void>(`api/agent/proposals/${p.id}/discard`, {});
     p.status = 'discarded';
   } catch (e) {
-    upsertBot(`放弃失败：${e instanceof Error ? e.message : String(e)}`);
+    upsertBot(t('chat.discardFail', { msg: e instanceof Error ? e.message : String(e) }));
   }
   renderChat();
 }
@@ -312,15 +320,6 @@ function showResult(p: ProposalView): void {
 
 /* —— 挂载 —— */
 
-const CHIPS = [
-  '明天下午4点和导师开会',
-  '把今天9点的事移到10点',
-  '牙医预约推迟一小时',
-  '明天有什么安排',
-  '后天哪里有空',
-  '加个待办：买打印纸',
-];
-
 export function mount(): void {
   // 刷新后立即加载历史（bug 修复：原来只在首次 send 才 GET）。
   // 与 status 回调里的 greet() 并发安全：ensureConv 成功会清空 msgs 载历史重渲染，
@@ -328,9 +327,9 @@ export function mount(): void {
   void ensureConv().catch(() => {
     /* 网络失败已在 noteLoadFail 提示，静默等下次 send 重试 */
   });
+  renderChips();
   const chips = document.getElementById('chips');
   if (chips) {
-    chips.innerHTML = CHIPS.map((c) => `<button>${esc(c)}</button>`).join('');
     chips.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (b && chips.contains(b)) void send(b.textContent ?? '');
@@ -386,8 +385,8 @@ function greet(): void {
   if (msgs.length) return;
   const intro =
     mode === 'llm'
-      ? `你好，我是日程助手（${modelName ?? 'LLM'}）。我可以帮你增删改日程。\n每次修改都会先生成「变更提案」，你确认后才会写入，写入后也可以撤销。`
-      : '你好，我可以帮你增删改日程。\n每次修改都会先生成「变更提案」，你确认后才会写入，写入后也可以撤销。\n\n（当前未配置 LLM，使用规则解析。）';
+      ? t('chat.greetLlm', { model: modelName ?? 'LLM' })
+      : t('chat.greetRules');
   msgs.push({ role: 'bot', text: intro });
   renderChat();
 }
@@ -409,7 +408,7 @@ async function startNewChat(btn: HTMLButtonElement): Promise<void> {
       try {
         await api.post<void>(`api/agent/conversations/${convId}/archive`, {});
       } catch (e) {
-        toast(`归档失败：${e instanceof Error ? e.message : String(e)}`);
+        toast(t('chat.archiveFail', { msg: e instanceof Error ? e.message : String(e) }));
         return; // 中止：不丢当前会话
       }
     }
@@ -430,12 +429,21 @@ async function startNewChat(btn: HTMLButtonElement): Promise<void> {
 /* —— 开合 —— */
 
 let open = true;
+let lastChatName = '';
 
 /** chat 头部标题：persona 命名后显示名字，未命名保持「日程助手」。
  *  桌面侧栏与移动抽屉共用 .chat-title DOM，querySelectorAll 两处都覆盖。 */
 function applyChatTitle(name: string): void {
+  lastChatName = name;
   for (const el of document.querySelectorAll<HTMLElement>('.chat-title'))
-    el.textContent = name || '日程助手';
+    el.textContent = name || t('chat.title');
+}
+
+/** 语言切换后重渲染：消息列表 UI 标签 + chips + 头部标题（历史正文是数据不翻译） */
+export function refresh(): void {
+  renderChat();
+  renderChips();
+  applyChatTitle(lastChatName);
 }
 
 export function setOpen(v: boolean): void {

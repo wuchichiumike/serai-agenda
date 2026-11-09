@@ -10,7 +10,8 @@ export type RouteView =
   | 'cards'
   | 'review'
   | 'calendar'
-  | 'activity';
+  | 'activity'
+  | 'settings';
 
 export type Route = { view: RouteView; date?: string; id?: string };
 
@@ -23,6 +24,7 @@ const VIEWS: readonly RouteView[] = [
   'review',
   'calendar',
   'activity',
+  'settings',
 ];
 
 const DATE_VIEWS: readonly RouteView[] = ['day', 'month', 'yearly', 'cards', 'review'];

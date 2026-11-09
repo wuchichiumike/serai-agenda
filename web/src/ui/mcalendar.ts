@@ -10,8 +10,8 @@ import {
   formatYmd,
   parseYmd,
   weekdaySundayFirst,
-  WEEKDAY_NAMES_CN,
 } from '@serai-agenda/shared/dates';
+import { monthAt, t, weekdaysCur } from '../i18n/index.js';
 import * as router from '../router.js';
 import * as store from '../store.js';
 import { esc } from './widgets.js';
@@ -61,7 +61,7 @@ function mountSheet(ariaLabel: string, bodyHtml: string, onReady: ReadyFn): void
   sheet.tabIndex = -1;
   sheet.innerHTML = `
     <div class="grabber"></div>
-    <button class="mcal-x" type="button" aria-label="关闭">✕</button>
+    <button class="mcal-x" type="button" aria-label="${t('common.close')}">✕</button>
     ${bodyHtml}`;
   document.body.appendChild(scrim);
   document.body.appendChild(sheet);
@@ -158,7 +158,7 @@ export function openDayPicker(current: string): void {
 
   const gridHtml = (): string => {
     const cells = buildDayGrid(viewY, viewM);
-    const wd = WEEKDAY_NAMES_CN.map((w) => `<span>${esc(w)}</span>`).join('');
+    const wd = weekdaysCur().map((w) => `<span>${esc(w)}</span>`).join('');
     const days = cells
       .map((d) => {
         if (d === null) return '<span class="mcal-pad"></span>';
@@ -167,12 +167,12 @@ export function openDayPicker(current: string): void {
       })
       .join('');
     return `
-      ${stepHead(`${viewY}年${viewM}月`, '上个月', '下个月')}
+      ${stepHead(t('picker.ymTitle', { y: viewY, m: viewM, mn: monthAt(viewM) }), t('picker.prevMonth'), t('picker.nextMonth'))}
       <div class="mcal-wd">${wd}</div>
       <div class="mcal-grid">${days}</div>`;
   };
 
-  mountSheet('选择日期', gridHtml(), (sheet, close) => {
+  mountSheet(t('picker.dayTitle'), gridHtml(), (sheet, close) => {
     const rerender = (): void => {
       sheet.querySelectorAll('.mcal-head, .mcal-wd, .mcal-grid').forEach((el) => el.remove());
       sheet.querySelector('.mcal-x')?.insertAdjacentHTML('afterend', gridHtml());
@@ -215,15 +215,15 @@ export function openMonthPicker(current: string): void {
     const cells = months
       .map((m) => {
         const cls = m === sel ? ' sel' : m === todayMonth ? ' today' : '';
-        return `<button class="mcal-mon${cls}" type="button" data-month="${m}">${Number(m.slice(5, 7))}月</button>`;
+        return `<button class="mcal-mon${cls}" type="button" data-month="${m}">${esc(monthAt(Number(m.slice(5, 7))))}</button>`;
       })
       .join('');
     return `
-      ${stepHead(String(viewY), '上一年', '下一年')}
+      ${stepHead(String(viewY), t('picker.prevYear'), t('picker.nextYear'))}
       <div class="mcal-months">${cells}</div>`;
   };
 
-  mountSheet('选择月份', gridHtml(), (sheet, close) => {
+  mountSheet(t('picker.monthTitle'), gridHtml(), (sheet, close) => {
     const rerender = (): void => {
       sheet.querySelectorAll('.mcal-head, .mcal-months').forEach((el) => el.remove());
       sheet.querySelector('.mcal-x')?.insertAdjacentHTML('afterend', gridHtml());

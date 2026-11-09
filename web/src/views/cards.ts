@@ -5,6 +5,7 @@
 import type { Movie, Reading, YearView } from '@serai-agenda/shared/views';
 import type { Route } from '../router.js';
 import * as store from '../store.js';
+import { t } from '../i18n/index.js';
 import { GHOST_MIN, ghostId, withGhosts } from '../ghost.js';
 import { mobileUi } from '../ui/mobile.js';
 import { delBtn, diamonds, esc } from '../ui/widgets.js';
@@ -68,36 +69,36 @@ export async function render(route: Route): Promise<string> {
   return `
   <div class="stack">
     <div class="sheet">
-      <div class="sheet-title"><span class="muted">${y} · ${C.stats.books} 本</span><span>📎 阅读卡</span></div>
+      <div class="sheet-title"><span class="muted">${t('cards.booksCount', { y, n: C.stats.books })}</span><span>${t('cards.reading')}</span></div>
       ${readings
         .map(
           (r) => `
         <div class="read-card item-row" data-id="${r.id}">
           <div class="left">
-            <input value="${esc(r.title)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:title" placeholder="书名">
-            <input class="sub" value="${esc(r.author)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:author" placeholder="作者 / 备注">
+            <input value="${esc(r.title)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:title" placeholder="${t('cards.bookPh')}">
+            <input class="sub" value="${esc(r.author)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:author" placeholder="${t('cards.authorPh')}">
             ${diamonds(`reading:${r.id}:rate`, r.rate, scope)}
           </div>
-          <textarea class="free dotgrid" rows="4" ${ga(r, y, scope)} data-bind="reading:${r.id}:note" placeholder="摘录、想法…">${esc(r.note)}</textarea>
+          <textarea class="free dotgrid" rows="4" ${ga(r, y, scope)} data-bind="reading:${r.id}:note" placeholder="${t('cards.notePh')}">${esc(r.note)}</textarea>
           ${r.ghost ? '' : delBtn('reading', String(y), r.id)}
         </div>`,
         )
         .join('')}
-      <button class="add-row" data-act="add-item" data-tpl="reading" data-ctx="${y}">＋ 添加一本书</button>
+      <button class="add-row" data-act="add-item" data-tpl="reading" data-ctx="${y}">${t('cards.addBook')}</button>
     </div>
     <div class="sheet">
-      <div class="sheet-title"><span class="muted">${y} · ${C.stats.movies} 部</span><span>🎬 电影卡</span></div>
+      <div class="sheet-title"><span class="muted">${t('cards.moviesCount', { y, n: C.stats.movies })}</span><span>${t('cards.movie')}</span></div>
       ${movies
         .map(
           (m) => `
         <div class="media-row item-row" data-id="${m.id}">
-          <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="电影名">
+          <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="${t('cards.moviePh')}">
           ${diamonds(`movie:${m.id}:rate`, m.rate, scope)}
           ${m.ghost ? '' : delBtn('movie', String(y), m.id)}
         </div>`,
         )
         .join('')}
-      <button class="add-row" data-act="add-item" data-tpl="movie" data-ctx="${y}">＋ 添加一部电影</button>
+      <button class="add-row" data-act="add-item" data-tpl="movie" data-ctx="${y}">${t('cards.addMovie')}</button>
     </div>
   </div>`;
 }
@@ -108,7 +109,7 @@ export async function renderMobile(route: Route): Promise<string> {
   const C = await store.year(y);
   const scope = `year:${y}`;
   const { readings, movies } = buildCardRows(C, y);
-  const tab = `<div class="seg full"><button data-act="cards-tab" data-v="0" class="${mobileUi.cardsTab ? '' : 'on'}">📎 阅读卡 · ${C.stats.books}</button><button data-act="cards-tab" data-v="1" class="${mobileUi.cardsTab ? 'on' : ''}">🎬 电影卡 · ${C.stats.movies}</button></div>`;
+  const tab = `<div class="seg full"><button data-act="cards-tab" data-v="0" class="${mobileUi.cardsTab ? '' : 'on'}">${t('cards.reading')} · ${C.stats.books}</button><button data-act="cards-tab" data-v="1" class="${mobileUi.cardsTab ? 'on' : ''}">${t('cards.movie')} · ${C.stats.movies}</button></div>`;
   if (!mobileUi.cardsTab)
     return `${tab}
   <div class="sheet">
@@ -117,15 +118,15 @@ export async function renderMobile(route: Route): Promise<string> {
         (r) => `
       <div class="read-card" data-id="${r.id}">
         <div class="rc-top"><div>
-          <input value="${esc(r.title)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:title" placeholder="书名">
-          <input class="sub" value="${esc(r.author)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:author" placeholder="作者 / 备注">
+          <input value="${esc(r.title)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:title" placeholder="${t('cards.bookPh')}">
+          <input class="sub" value="${esc(r.author)}" ${ga(r, y, scope)} data-bind="reading:${r.id}:author" placeholder="${t('cards.authorPh')}">
         </div>${r.ghost ? '' : delBtn('reading', String(y), r.id)}</div>
         ${diamonds(`reading:${r.id}:rate`, r.rate, scope)}
-        <textarea class="free dotgrid" ${ga(r, y, scope)} data-bind="reading:${r.id}:note" placeholder="摘录、想法…">${esc(r.note)}</textarea>
+        <textarea class="free dotgrid" ${ga(r, y, scope)} data-bind="reading:${r.id}:note" placeholder="${t('cards.notePh')}">${esc(r.note)}</textarea>
       </div>`,
       )
       .join('')}
-    <button class="add-row" data-act="add-item" data-tpl="reading" data-ctx="${y}">＋ 添加一本书</button>
+    <button class="add-row" data-act="add-item" data-tpl="reading" data-ctx="${y}">${t('cards.addBook')}</button>
   </div>`;
   return `${tab}
   <div class="sheet">
@@ -133,11 +134,11 @@ export async function renderMobile(route: Route): Promise<string> {
       .map(
         (m) => `
       <div class="media-row" data-id="${m.id}">
-        <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="电影名">
+        <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="${t('cards.moviePh')}">
         ${diamonds(`movie:${m.id}:rate`, m.rate, scope)}${m.ghost ? '' : delBtn('movie', String(y), m.id)}
       </div>`,
       )
       .join('')}
-    <button class="add-row" data-act="add-item" data-tpl="movie" data-ctx="${y}">＋ 添加一部电影</button>
+    <button class="add-row" data-act="add-item" data-tpl="movie" data-ctx="${y}">${t('cards.addMovie')}</button>
   </div>`;
 }

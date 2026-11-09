@@ -5,6 +5,7 @@
 
 import type { Route } from '../router.js';
 import * as store from '../store.js';
+import { t } from '../i18n/index.js';
 import { diamonds, esc } from '../ui/widgets.js';
 
 export async function render(route: Route): Promise<string> {
@@ -21,22 +22,23 @@ export async function render(route: Route): Promise<string> {
     unit: string,
     from: string,
     tip: string,
+    auto: string,
   ): string => `<div class="sheet counter auto" data-act="goto-view" data-view="${from}" title="${esc(tip)}">
-    <div class="num">${n}</div><div class="cap">${cap} · ${unit}</div><div class="src">自动统计 · 来自${from === 'yearly' ? '旅行清单' : from === 'cards' ? (unit === '本' ? '阅读卡' : '电影卡') : ''} ›</div></div>`;
+    <div class="num">${n}</div><div class="cap">${cap} · ${unit}</div><div class="src">${auto}</div></div>`;
   return `
   <div class="date-big" style="margin-bottom:16px"><span class="label">THIS YEAR</span>${y}</div>
   <div class="stack">
-    <div class="sheet"><div class="sheet-title">给今年的一句话</div>
+    <div class="sheet"><div class="sheet-title">${t('review.quote')}</div>
       <textarea class="free lined" rows="3" data-bind="${b('sentence')}" data-scope="${scope}">${esc(Y.sentence)}</textarea></div>
     <div class="counters">
-      ${counter(st.books, '书本阅读', '本', 'cards', '阅读卡中填写了书名的条目')}
-      ${counter(st.cities, '走过城市', '个', 'yearly', st.cityList.join('、') || '旅行清单中已勾选的城市（去重）')}
-      ${counter(st.movies, '观看电影', '部', 'cards', '电影卡中填写了片名的条目')}
+      ${counter(st.books, t('review.booksRead'), t('review.unitBook'), 'cards', t('review.tipBooks'), t('review.autoFromBooks'))}
+      ${counter(st.cities, t('review.citiesWalked'), t('review.unitCity'), 'yearly', st.cityList.join(t('common.listSep')) || t('review.tipCities'), t('review.autoFromTravel'))}
+      ${counter(st.movies, t('review.moviesWatched'), t('review.unitMovie'), 'cards', t('review.tipMovies'), t('review.autoFromMovies'))}
     </div>
-    <div class="sheet"><div class="sheet-title">难忘的瞬间 ${diamonds(b('momentsRate'), Y.momentsRate, scope)}</div>
+    <div class="sheet"><div class="sheet-title">${t('review.moments')} ${diamonds(b('momentsRate'), Y.momentsRate, scope)}</div>
       <textarea class="free" style="min-height:280px" data-bind="${b('moments')}" data-scope="${scope}">${esc(Y.moments)}</textarea></div>
   </div>
-  <div class="quote">写一本属于自己的书，我是作者，也是读者</div>`;
+  <div class="quote">${t('review.sign1')}</div>`;
 }
 
 /** 手机版（Phone browsing views.review）：单列 + 计数卡跳来源页 */
@@ -59,15 +61,15 @@ export async function renderMobile(route: Route): Promise<string> {
     <div class="num">${n}</div><div class="cap">${cap} · ${unit}</div><div class="src">${src} ›</div></button>`;
   return `
   <div class="head-row"><div class="date-big"><span class="label">THIS YEAR</span>${y}</div></div>
-  <div class="sheet"><div class="sheet-title">给今年的一句话</div>
+  <div class="sheet"><div class="sheet-title">${t('review.quote')}</div>
     <textarea class="free lined" rows="2" data-bind="${b('sentence')}" data-scope="${scope}">${esc(Y.sentence)}</textarea></div>
   <div class="counters">
-    ${counter(st.books, '书本阅读', '本', 'cards', '0', '阅读卡')}
-    ${counter(st.cities, '走过城市', '个', 'yearly', '', '旅行清单')}
-    ${counter(st.movies, '观看电影', '部', 'cards', '1', '电影卡')}
+    ${counter(st.books, t('review.booksRead'), t('review.unitBook'), 'cards', '0', t('review.srcBooks'))}
+    ${counter(st.cities, t('review.citiesWalked'), t('review.unitCity'), 'yearly', '', t('review.srcTravel'))}
+    ${counter(st.movies, t('review.moviesWatched'), t('review.unitMovie'), 'cards', '1', t('review.srcMovies'))}
   </div>
-  <div class="muted" style="text-align:center">${st.cityList.length ? esc(st.cityList.join(' · ')) : '计数自动统计，不可手动修改'}</div>
-  <div class="sheet"><div class="sheet-title">难忘的瞬间 ${diamonds(b('momentsRate'), Y.momentsRate, scope)}</div>
+  <div class="muted" style="text-align:center">${st.cityList.length ? esc(st.cityList.join(' · ')) : t('review.autoNote')}</div>
+  <div class="sheet"><div class="sheet-title">${t('review.moments')} ${diamonds(b('momentsRate'), Y.momentsRate, scope)}</div>
     <textarea class="free" style="min-height:220px" data-bind="${b('moments')}" data-scope="${scope}">${esc(Y.moments)}</textarea></div>
-  <div class="quote">写一本属于自己的书<br>我是作者，也是读者</div>`;
+  <div class="quote">${t('review.sign2a')}<br>${t('review.sign2b')}</div>`;
 }

@@ -7,6 +7,7 @@ import type { Op } from '@serai-agenda/shared/ops';
 import type { ApplyOpsResponse } from '@serai-agenda/shared/views';
 import * as api from './api.js';
 import { ApiError } from './api.js';
+import { t } from './i18n/index.js';
 import * as store from './store.js';
 import { toast } from './ui/toast.js';
 
@@ -124,7 +125,7 @@ async function doFlush(opts: { keepalive?: boolean }): Promise<void> {
     if (err.status === 401) return; // agenda:unauthorized 已派发，main 会切登录页
     // 4xx：不重试；toast 服务端 message；回滚到服务端状态
     terminal = 'error';
-    toast(err.message || '保存失败');
+    toast(err.message || t('toast.saveFailed'));
     store.invalidate([...new Set(batch.map((b) => b.scope))]);
   } finally {
     sending = false;

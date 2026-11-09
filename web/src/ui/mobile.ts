@@ -5,7 +5,7 @@
  * 底部 tab/sheet/滑动切页等导航事件，以及断点检测。
  */
 
-import { parseYmd } from '@serai-agenda/shared/dates';
+import { relNameOf } from '../i18n/index.js';
 import * as router from '../router.js';
 import * as mcalendar from './mcalendar.js';
 import * as store from '../store.js';
@@ -38,16 +38,9 @@ export function onMobileChange(cb: (m: boolean) => void): void {
   mq.addEventListener('change', (e) => cb(e.matches));
 }
 
-/** 相对日名（原型 relName）：今天/明天/后天/昨天/前天 */
+/** 相对日名（原型 relName）：今天/明天/后天/昨天/前天（i18n） */
 export function relName(date: string): string {
-  const a = parseYmd(date);
-  const t = parseYmd(store.me()?.today ?? '');
-  if (!a || !t) return '';
-  const diff = Math.round(
-    (Date.UTC(a.year, a.month - 1, a.day) - Date.UTC(t.year, t.month - 1, t.day)) / 864e5,
-  );
-  const names: Record<number, string> = { 0: '今天', 1: '明天', 2: '后天', [-1]: '昨天', [-2]: '前天' };
-  return names[diff] ?? '';
+  return relNameOf(date, store.me()?.today ?? '');
 }
 
 /** 周条 / 月格下方的小圆点（已填条数，最多 3 个；占位保持行高一致） */

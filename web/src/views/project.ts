@@ -7,7 +7,8 @@
 import type { Project } from '@serai-agenda/shared/views';
 import type { Route } from '../router.js';
 import * as store from '../store.js';
-import { MOODS, MOOD_CN } from '../ui/icons.js';
+import { t } from '../i18n/index.js';
+import { MOODS, moodNames } from '../ui/icons.js';
 import { WD, esc, iconRow, weekdays } from '../ui/widgets.js';
 
 export async function render(route: Route): Promise<string> {
@@ -17,18 +18,18 @@ export async function render(route: Route): Promise<string> {
   const listHtml = `<div class="proj-list">${list
     .map(
       (x) => `<button class="proj-item ${id === x.id ? 'active' : ''}" data-act="pick-project" data-id="${x.id}">
-      <div class="pt">${esc(x.title || '未命名项目')}</div>
-      <div class="pm">Priority ${x.priority} · ${x.date || '无日期'} · ${x.doneCount}/${x.filledCount}</div></button>`,
+      <div class="pt">${esc(x.title || t('project.untitled'))}</div>
+      <div class="pm">Priority ${x.priority} · ${x.date || t('project.noDate')} · ${x.doneCount}/${x.filledCount}</div></button>`,
     )
-    .join('')}<button class="add-row" data-act="new-project">＋ 新建项目</button></div>`;
+    .join('')}<button class="add-row" data-act="new-project">${t('project.newBtn')}</button></div>`;
 
-  if (!id) return `<div class="proj-wrap">${listHtml}<div class="sheet muted">还没有项目</div></div>`;
+  if (!id) return `<div class="proj-wrap">${listHtml}<div class="sheet muted">${t('project.empty')}</div></div>`;
 
   let p: Project;
   try {
     p = await store.project(id);
   } catch {
-    return `<div class="proj-wrap">${listHtml}<div class="sheet muted">项目不存在或已删除</div></div>`;
+    return `<div class="proj-wrap">${listHtml}<div class="sheet muted">${t('project.missing')}</div></div>`;
   }
   const scope = `project:${id}`;
   const b = (path: string): string => `project:${id}:${path}`;
@@ -49,20 +50,20 @@ export async function render(route: Route): Promise<string> {
     ${listHtml}
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        ${iconRow(b('mood'), p.mood ?? -1, MOODS, MOOD_CN, scope)}
+        ${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}
         <span style="font-family:var(--serif);font-size:20px;font-weight:600">Project</span>
       </div>
-      <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="项目名称">
+      <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
       <div class="proj-meta">
-        <span class="prio" data-act="cycle-prio" data-prio="${p.priority}" style="cursor:pointer" title="点击切换">Priority ${p.priority}</span>
+        <span class="prio" data-act="cycle-prio" data-prio="${p.priority}" style="cursor:pointer" title="${t('project.prioHint')}">Priority ${p.priority}</span>
         <label class="muted">Date <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
-        <button class="ghost small" data-act="del-project" data-id="${id}" style="margin-left:auto">删除项目</button>
+        <button class="ghost small" data-act="del-project" data-id="${id}" style="margin-left:auto">${t('project.del')}</button>
       </div>
       <div class="proj-body">
         <div class="stack">
-          <div class="sheet" style="box-shadow:none"><div class="sheet-title">事项目标</div>
+          <div class="sheet" style="box-shadow:none"><div class="sheet-title">${t('project.goals')}</div>
             <textarea class="free lined" rows="7" data-bind="${b('goals')}" data-scope="${scope}">${esc(p.goals)}</textarea></div>
-          <div class="sheet" style="box-shadow:none"><div class="sheet-title">事项小结</div>
+          <div class="sheet" style="box-shadow:none"><div class="sheet-title">${t('project.summary')}</div>
             <textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}">${esc(p.summary)}</textarea></div>
         </div>
         <div>${p.items.map((g, gi) => group(g, gi)).join('')}</div>
@@ -80,18 +81,18 @@ export async function renderMobile(route: Route): Promise<string> {
   const chips = `<div class="chips-scroll">${list
     .map(
       (x) => `<button class="pchip ${id === x.id ? 'active' : ''}" data-act="pick-project" data-id="${x.id}">
-      <div class="pt">${esc(x.title || '未命名项目')}</div>
+      <div class="pt">${esc(x.title || t('project.untitled'))}</div>
       <div class="pm">${x.priority} · ${x.doneCount}/${x.filledCount}${x.date ? ` · ${x.date.slice(5).replace('-', '/')}` : ''}</div></button>`,
     )
-    .join('')}<button class="pchip add" data-act="new-project">＋ 新建</button></div>`;
+    .join('')}<button class="pchip add" data-act="new-project">${t('project.newShort')}</button></div>`;
 
-  if (!id) return `${chips}<div class="sheet empty">还没有项目</div>`;
+  if (!id) return `${chips}<div class="sheet empty">${t('project.empty')}</div>`;
 
   let p: Project;
   try {
     p = await store.project(id);
   } catch {
-    return `${chips}<div class="sheet muted">项目不存在或已删除</div>`;
+    return `${chips}<div class="sheet muted">${t('project.missing')}</div>`;
   }
   const scope = `project:${id}`;
   const b = (path: string): string => `project:${id}:${path}`;
@@ -103,7 +104,7 @@ export async function renderMobile(route: Route): Promise<string> {
       .map(
         (it, i) => `
     <div class="bullet ${it.done ? 'done' : ''}">
-      <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}" aria-label="完成"></button>
+      <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}" aria-label="${t('common.done')}"></button>
       <input value="${esc(it.text)}" data-bind="pitem:${id}:${gi}:${i}:text" data-scope="${scope}">
     </div>`,
       )
@@ -112,21 +113,21 @@ export async function renderMobile(route: Route): Promise<string> {
   return `
   ${chips}
   <div class="sheet">
-    <div class="proj-top">${iconRow(b('mood'), p.mood ?? -1, MOODS, MOOD_CN, scope)}<span class="lbl">Project</span></div>
-    <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="项目名称">
+    <div class="proj-top">${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}<span class="lbl">Project</span></div>
+    <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
     <div class="proj-meta">
       <button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}">Priority ${p.priority}</button>
       <label class="muted">Date <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
     </div>
     <div class="progress"><i style="width:${all.length ? Math.round((done / all.length) * 100) : 0}%"></i></div>
-    <div class="muted" style="margin-top:4px">已完成 ${done} / ${all.length}</div>
+    <div class="muted" style="margin-top:4px">${t('project.done', { done, all: all.length })}</div>
   </div>
   <div class="sheet">${p.items.map((g, gi) => group(g, gi)).join('')}</div>
-  <div class="sheet"><div class="sheet-title">事项目标</div>
+  <div class="sheet"><div class="sheet-title">${t('project.goals')}</div>
     <textarea class="free lined" rows="4" data-bind="${b('goals')}" data-scope="${scope}">${esc(p.goals)}</textarea></div>
-  <div class="sheet"><div class="sheet-title">事项小结</div>
+  <div class="sheet"><div class="sheet-title">${t('project.summary')}</div>
     <textarea class="free lined" rows="3" data-bind="${b('summary')}" data-scope="${scope}">${esc(p.summary)}</textarea></div>
-  <div class="sheet"><div class="sheet-title">本周推进 <span class="muted">点击标记</span></div>
+  <div class="sheet"><div class="sheet-title">${t('project.week')} <span class="muted">${t('project.weekHint')}</span></div>
     <div style="display:flex;justify-content:space-between">${weekdays(week, b('week'), scope, p.weekMask)}</div></div>
-  <button class="danger" data-act="del-project" data-id="${id}">删除这个项目</button>`;
+  <button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>`;
 }

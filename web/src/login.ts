@@ -5,6 +5,7 @@
 
 import * as api from './api.js';
 import { ApiError } from './api.js';
+import { t } from './i18n/index.js';
 
 export function mount(onSuccess: () => void): void {
   const root = document.getElementById('root');
@@ -16,13 +17,13 @@ export function mount(onSuccess: () => void): void {
       <div class="brand" style="padding-bottom:8px">
         <div>
           <div class="brand-name">SerAI Agenda</div>
-          <div class="brand-sub">登录</div>
+          <div class="brand-sub">${t('login.subtitle')}</div>
         </div>
       </div>
       <form id="loginForm" autocomplete="on">
-        <input id="loginUser" autocomplete="username" placeholder="用户名" style="width:100%;margin-bottom:10px">
-        <input id="loginPass" type="password" autocomplete="current-password" placeholder="密码" style="width:100%;margin-bottom:12px">
-        <button class="primary" type="submit" style="width:100%">登录</button>
+        <input id="loginUser" autocomplete="username" placeholder="${t('login.user')}" style="width:100%;margin-bottom:10px">
+        <input id="loginPass" type="password" autocomplete="current-password" placeholder="${t('login.pass')}" style="width:100%;margin-bottom:12px">
+        <button class="primary" type="submit" style="width:100%">${t('login.submit')}</button>
         <div class="login-err" id="loginErr" role="alert"></div>
       </form>
     </div>
@@ -39,14 +40,14 @@ export function mount(onSuccess: () => void): void {
       .catch((ex: unknown) => {
         if (!err) return;
         if (ex instanceof ApiError && ex.status === 401) {
-          err.textContent = '用户名或密码错误';
+          err.textContent = t('login.badCreds');
         } else if (ex instanceof ApiError && ex.status === 429) {
           const sec = Number(ex.details['retryAfterSec'] ?? 0);
           const min = Math.max(1, Math.ceil(sec / 60));
-          err.textContent = `尝试次数过多，请 ${min} 分钟后再试`;
+          err.textContent = t('login.tooMany', { n: min });
         } else {
           err.textContent =
-            ex instanceof Error ? ex.message : '登录失败，请稍后再试';
+            ex instanceof Error ? ex.message : t('login.fail');
         }
       });
   });

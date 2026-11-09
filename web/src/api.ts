@@ -7,6 +7,7 @@
  */
 
 import type { ApiError as ApiErrorBody } from '@serai-agenda/shared/views';
+import { t } from './i18n/index.js';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -59,11 +60,11 @@ async function request<T>(
   try {
     res = await fetch(resolve(path), init);
   } catch {
-    throw new ApiError('Network', 0, '网络请求失败');
+    throw new ApiError('Network', 0, t('api.network'));
   }
   if (res.status === 401) {
     emitUnauthorized();
-    throw new ApiError('Unauthorized', 401, '未登录或会话已过期');
+    throw new ApiError('Unauthorized', 401, t('api.unauthorized'));
   }
   if (res.status === 204) return undefined as T;
 
@@ -78,7 +79,7 @@ async function request<T>(
     throw new ApiError(
       e?.code ?? 'Internal',
       res.status,
-      e?.message ?? `请求失败（${res.status}）`,
+      e?.message ?? t('api.requestFailed', { status: res.status }),
       (e?.details ?? {}) as Record<string, unknown>,
     );
   }
@@ -114,7 +115,7 @@ export async function postStream(
   });
   if (res.status === 401) {
     emitUnauthorized();
-    throw new ApiError('Unauthorized', 401, '未登录或会话已过期');
+    throw new ApiError('Unauthorized', 401, t('api.unauthorized'));
   }
   if (!res.ok) {
     let data: unknown = null;
@@ -127,7 +128,7 @@ export async function postStream(
     throw new ApiError(
       e?.code ?? 'Internal',
       res.status,
-      e?.message ?? `请求失败（${res.status}）`,
+      e?.message ?? t('api.requestFailed', { status: res.status }),
       (e?.details ?? {}) as Record<string, unknown>,
     );
   }

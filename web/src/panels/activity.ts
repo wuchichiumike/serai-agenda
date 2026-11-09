@@ -7,6 +7,7 @@
 import type { ChangeBrief, ChangeSource } from '@serai-agenda/shared/views';
 import * as api from '../api.js';
 import { errMsg, undoChange } from '../binding.js';
+import { t } from '../i18n/index.js';
 import { toast } from '../ui/toast.js';
 import { esc } from '../ui/widgets.js';
 
@@ -17,12 +18,17 @@ let loading = false;
 let bound = false;
 
 const SRC_LABEL: Record<ChangeSource, string> = {
-  web: '网页',
-  'web-agent': '网站助手',
-  dsh: 'dsh',
-  api: 'API',
-  undo: '撤销',
+  web: 'activity.src.web',
+  'web-agent': 'activity.src.web-agent',
+  dsh: 'activity.src.dsh',
+  api: 'activity.src.api',
+  undo: 'activity.src.undo',
 };
+
+function srcLabel(s: ChangeSource): string {
+  const k = SRC_LABEL[s];
+  return k ? t(k) : s;
+}
 
 function fmtTime(ms: number): string {
   const d = new Date(ms);
@@ -33,9 +39,9 @@ function fmtTime(ms: number): string {
 function rowHtml(c: ChangeBrief): string {
   return `<div class="activity-row">
     <time>${fmtTime(c.at)}</time>
-    <span class="src-badge ${c.source}">${SRC_LABEL[c.source] ?? c.source}</span>
+    <span class="src-badge ${c.source}">${esc(srcLabel(c.source))}</span>
     <span class="sm">${esc(c.summary)}</span>
-    ${c.undoneBy ? '<span class="muted">已撤销</span>' : c.undoable ? `<button class="ghost small" data-act="undo-change" data-id="${c.id}">撤销</button>` : ''}
+    ${c.undoneBy ? `<span class="muted">${t('activity.undone')}</span>` : c.undoable ? `<button class="ghost small" data-act="undo-change" data-id="${c.id}">${t('activity.undo')}</button>` : ''}
   </div>`;
 }
 
@@ -50,8 +56,8 @@ export async function render(): Promise<string> {
   items = res.items;
   hasMore = items.length >= PAGE;
   if (!items.length)
-    return '<div class="sheet muted">还没有修改记录。在页面上编辑任何内容后，这里会按时间倒序列出全部变更。</div>';
-  return `<div class="sheet" id="activityList" style="padding:8px 20px">${rowsHtml()}${hasMore ? '<div class="muted" style="text-align:center;padding:8px">向下滚动加载更多…</div>' : ''}</div>`;
+    return `<div class="sheet muted">${t('activity.empty')}</div>`;
+  return `<div class="sheet" id="activityList" style="padding:8px 20px">${rowsHtml()}${hasMore ? `<div class="muted" style="text-align:center;padding:8px">${t('activity.loadMore')}</div>` : ''}</div>`;
 }
 
 /** 渲染后挂滚动加载（main.ts 调用） */
@@ -75,7 +81,7 @@ export function afterRender(root: HTMLElement): void {
         items = items.concat(res.items);
         const list = document.getElementById('activityList');
         if (list)
-          list.innerHTML = `${rowsHtml()}${hasMore ? '<div class="muted" style="text-align:center;padding:8px">向下滚动加载更多…</div>' : ''}`;
+          list.innerHTML = `${rowsHtml()}${hasMore ? `<div class="muted" style="text-align:center;padding:8px">${t('activity.loadMore')}</div>` : ''}`;
       })
       .catch((e: unknown) => {
         toast(errMsg(e));

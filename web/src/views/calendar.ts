@@ -11,8 +11,9 @@ import {
 import { CALENDAR_YEARS } from '@serai-agenda/shared/limits';
 import type { Route } from '../router.js';
 import * as store from '../store.js';
+import { t, weekdaysCur } from '../i18n/index.js';
 import { mobileUi } from '../ui/mobile.js';
-import { MONTH_EN, WD_CN, range } from '../ui/widgets.js';
+import { MONTH_EN, range } from '../ui/widgets.js';
 
 export async function render(_route: Route): Promise<string> {
   const marks = await store.marks();
@@ -25,8 +26,8 @@ export async function render(_route: Route): Promise<string> {
         .map((m) => {
           const off = weekdaySundayFirst(y, m + 1, 1);
           const n = daysInMonth(y, m + 1);
-          return `<div class="mini"><div class="mini-t" data-act="goto-month" data-date="${formatYmd(y, m + 1, 1)}">${m + 1}月<span>${MONTH_EN[m]}</span></div>
-          <div class="mini-g">${WD_CN.map((w) => `<span class="w">${w}</span>`).join('')}${'<span></span>'.repeat(off)}${range(n)
+          return `<div class="mini"><div class="mini-t" data-act="goto-month" data-date="${formatYmd(y, m + 1, 1)}">${t('calendar.monthLabel', { m: m + 1 })}<span>${MONTH_EN[m]}</span></div>
+          <div class="mini-g">${weekdaysCur().map((w) => `<span class="w">${w}</span>`).join('')}${'<span></span>'.repeat(off)}${range(n)
             .map((i) => {
               const k = formatYmd(y, m + 1, i + 1);
               return `<span class="d ${marks.has(k) ? 'has' : ''} ${k === today ? 'today' : ''}" data-act="goto-day" data-date="${k}">${i + 1}</span>`;
@@ -53,8 +54,8 @@ export async function renderMobile(_route: Route): Promise<string> {
     .map((m) => {
       const off = weekdaySundayFirst(y, m + 1, 1);
       const n = daysInMonth(y, m + 1);
-      return `<div class="mini"><button class="mini-t" data-act="goto-month" data-date="${formatYmd(y, m + 1, 1)}">${m + 1}月<span>${(MONTH_EN[m] ?? '').slice(0, 3)} ›</span></button>
-      <div class="mini-g">${WD_CN.map((w) => `<span class="w">${w}</span>`).join('')}${'<span></span>'.repeat(off)}${range(n)
+      return `<div class="mini"><button class="mini-t" data-act="goto-month" data-date="${formatYmd(y, m + 1, 1)}">${t('calendar.monthLabel', { m: m + 1 })}<span>${(MONTH_EN[m] ?? '').slice(0, 3)} ›</span></button>
+      <div class="mini-g">${weekdaysCur().map((w) => `<span class="w">${w}</span>`).join('')}${'<span></span>'.repeat(off)}${range(n)
         .map((i) => {
           const k = formatYmd(y, m + 1, i + 1);
           return `<span class="d ${marks.has(k) ? 'has' : ''} ${k === today ? 'today' : ''}" data-act="cal-pick-day" data-date="${k}">${i + 1}</span>`;

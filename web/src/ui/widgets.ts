@@ -1,26 +1,16 @@
 /**
  * 渲染小组件（prototype app.js 的 diamonds / iconRow / weekdays / listRows /
  * travelRows 原样迁移；data-bind 换成 docs/06 §4 的 `<kind>:<args>` 格式）。
+ * WD_CN / MONTH_EN 保留导出（兼容），数据源已转调 i18n 数组。
  */
+
+import { MONTHS, WEEKDAYS, t } from '../i18n/index.js';
 
 export const pad = (n: number): string => String(n).padStart(2, '0');
 
 export const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-export const WD_CN = ['日', '一', '二', '三', '四', '五', '六'];
-export const MONTH_EN = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+export const WD_CN: readonly string[] = WEEKDAYS.zh;
+export const MONTH_EN: readonly string[] = MONTHS.en;
 /** 5..24 共 20 格（D13） */
 export const HOURS = Array.from({ length: 20 }, (_, i) => i + 5);
 export const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
@@ -108,7 +98,7 @@ export function listRows(kind: string, rows: ListRow[], opts: ListOpts): string 
   </div>`,
     )
     .join('')}
-  <button class="add-row" data-act="add-item" data-tpl="${opts.tpl}" data-ctx="${opts.ctx}">${opts.addLabel ?? '＋ 添加'}</button></div>`;
+  <button class="add-row" data-act="add-item" data-tpl="${opts.tpl}" data-ctx="${opts.ctx}">${opts.addLabel ?? t('common.add')}</button></div>`;
 }
 
 /** 旅行清单行（城市 · 做的事） */
@@ -119,16 +109,16 @@ export function travelRows(rows: ListRow[], opts: ListOpts): string {
     .map(
       (r) => `
   <div class="todo travel ${r.done ? 'done' : ''}" data-id="${r.id}">
-    <input type="checkbox" ${r.done ? 'checked' : ''} ${a(r, 'done')} title="勾选 = 已去过">
-    <input type="text" class="city" value="${esc(r.city ?? '')}" placeholder="城市" ${a(r, 'city')}>
+    <input type="checkbox" ${r.done ? 'checked' : ''} ${a(r, 'done')} title="${t('yearly.travelHint')}">
+    <input type="text" class="city" value="${esc(r.city ?? '')}" placeholder="${t('common.city')}" ${a(r, 'city')}>
     <span class="sep">·</span>
-    <input type="text" value="${esc(r.text)}" placeholder="做的事" ${a(r, 'text')}>
+    <input type="text" value="${esc(r.text)}" placeholder="${t('common.todoDo')}" ${a(r, 'text')}>
     ${r.ghost ? '' : `<button class="x" data-act="del-item" data-tpl="travel" data-ctx="${opts.ctx}" data-id="${r.id}">✕</button>`}
   </div>`,
     )
     .join('')}
-  <button class="add-row" data-act="add-item" data-tpl="travel" data-ctx="${opts.ctx}">${opts.addLabel ?? '＋ 添加'}</button></div>`;
+  <button class="add-row" data-act="add-item" data-tpl="travel" data-ctx="${opts.ctx}">${opts.addLabel ?? t('common.add')}</button></div>`;
 }
 
 export const delBtn = (tpl: string, ctx: string, id: string): string =>
-  `<button class="x" data-act="del-item" data-tpl="${tpl}" data-ctx="${ctx}" data-id="${id}" title="删除">✕</button>`;
+  `<button class="x" data-act="del-item" data-tpl="${tpl}" data-ctx="${ctx}" data-id="${id}" title="${t('common.delete')}">✕</button>`;

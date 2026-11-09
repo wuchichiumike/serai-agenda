@@ -2,6 +2,9 @@
  * 图标（prototype app.js 的 icons 段原样迁移，docs/06 移植原则）。
  */
 
+import { t, type TKey } from '../i18n/index.js';
+import { zh } from '../i18n/zh.js';
+
 const svg = (inner: string): string =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 
@@ -39,5 +42,13 @@ export const WEATHER: readonly string[] = [
   ),
 ];
 
-export const MOOD_CN: readonly string[] = ['开心', '不错', '一般', '低落', '烦躁'];
-export const WEATHER_CN: readonly string[] = ['晴', '多云', '阴', '雨', '雪'];
+const moodKeys = [0, 1, 2, 3, 4].map((i) => `icons.mood.${i}`) as TKey[];
+const weatherKeys = [0, 1, 2, 3, 4].map((i) => `icons.weather.${i}`) as TKey[];
+
+/** 兼容导出：zh tooltip 名（数据源 = i18n 目录，组件应改用 moodNames()/weatherNames()） */
+export const MOOD_CN: readonly string[] = moodKeys.map((k) => zh[k]);
+export const WEATHER_CN: readonly string[] = weatherKeys.map((k) => zh[k]);
+
+/** 当前语言的心情 / 天气 tooltip 名（渲染时调用，语言切换后重渲染生效） */
+export const moodNames = (): string[] => moodKeys.map((k) => t(k));
+export const weatherNames = (): string[] => weatherKeys.map((k) => t(k));
