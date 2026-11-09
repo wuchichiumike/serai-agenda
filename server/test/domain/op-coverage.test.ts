@@ -1,5 +1,5 @@
 /**
- * Phase 1 测试 1 补强（docs/10）：确定性覆盖全部 27 种 Op 的「应用 → 撤销 → 全表一致」。
+ * Phase 1 测试 1 补强（docs/10）：确定性覆盖全部 32 种 Op 的「应用 → 撤销 → 全表一致」。
  * 随机属性测试（reversibility.test.ts）按概率抽 Op，本文件保证每一种 Op 都被逐一验证，
  * 并断言覆盖集合 === 注册表全部 key，防止未来新增 Op 漏测。
  */
@@ -199,14 +199,55 @@ const cases: Case[] = [
       )[0]!,
     make: (pid) => ({ op: 'project.item', projectId: pid, grp: 1, idx: 2, text: '跑实验' }),
   },
+  {
+    // [Project-v2 p1] 真删除：物理删 + 级联子行，撤销整案还原
+    op: 'project.hardDelete',
+    seed: (t) =>
+      Object.values(
+        applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
+      )[0]!,
+    make: (pid) => ({ op: 'project.hardDelete', id: pid }),
+  },
+  {
+    op: 'project.item.add',
+    seed: (t) =>
+      Object.values(
+        applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
+      )[0]!,
+    make: (pid) => ({ op: 'project.item.add', projectId: pid, grp: 0, text: '新条目' }),
+  },
+  {
+    op: 'project.item.remove',
+    seed: (t) =>
+      Object.values(
+        applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
+      )[0]!,
+    make: (pid) => ({ op: 'project.item.remove', projectId: pid, grp: 0, idx: 1 }),
+  },
+  {
+    op: 'project.group.add',
+    seed: (t) =>
+      Object.values(
+        applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
+      )[0]!,
+    make: (pid) => ({ op: 'project.group.add', projectId: pid }),
+  },
+  {
+    op: 'project.group',
+    seed: (t) =>
+      Object.values(
+        applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
+      )[0]!,
+    make: (pid) => ({ op: 'project.group', projectId: pid, grp: 0, title: '任务分解' }),
+  },
 ];
 
-describe('全部 27 种 Op 的确定性可逆覆盖（docs/10 Phase 1 #1 补强）', () => {
+describe('全部 32 种 Op 的确定性可逆覆盖（docs/10 Phase 1 #1 补强）', () => {
   it('用例集合恰好覆盖注册表的全部 Op 类型', () => {
     const covered = new Set(cases.map((c) => c.op));
     const registry = new Set(Object.keys(handlers));
     expect([...registry].filter((k) => !covered.has(k as Op['op']))).toEqual([]);
-    expect(covered.size).toBe(27);
+    expect(covered.size).toBe(32);
   });
 
   for (const c of cases) {

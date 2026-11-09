@@ -8,7 +8,7 @@
  * 视图本地状态（ui/projstate.ts）。
  */
 
-import type { Project, ProjectBrief } from '@serai-agenda/shared/views';
+import type { Project, ProjectBrief, ProjectItem as ProjectGroupItem } from '@serai-agenda/shared/views';
 import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
 import type { Route } from '../router.js';
 import * as store from '../store.js';
@@ -182,19 +182,20 @@ function listPanel(
 }
 
 function itemRow(
-  it: Project['items'][number][number],
+  it: ProjectGroupItem,
   gi: number,
   i: number,
   id: string,
   scope: string,
   readonly: boolean,
+  groupTargets: number[],
 ): string {
   const filled = it.text.trim() !== '';
   const moveKey = `${gi}-${i}`;
   const acts = readonly
     ? ''
     : projUi.movePick === moveKey
-      ? `<span class="pd-movepop">${[0, 1, 2]
+      ? `<span class="pd-movepop">${groupTargets
           .filter((x) => x !== gi)
           .map(
             (x) =>
@@ -228,9 +229,10 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const scope = `project:${id}`;
   const b = (path: string): string => `project:${id}:${path}`;
   const week = WD.map((_, i) => ((p.weekMask >> i) & 1) === 1);
-  const flat = p.items.flat();
+  const flat = p.groups.flatMap((g) => g.items);
   const filled = flat.filter((x) => x.text.trim() !== '').length;
   const done = flat.filter((x) => x.done).length;
+  const groupTargets = p.groups.map((g) => g.grp);
   const today = store.me()?.today ?? '';
   const tp = parseYmd(today);
   const todayIdx = tp ? weekdaySundayFirst(tp.year, tp.month, tp.day) : -1;
@@ -251,28 +253,28 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
     )
     .join('')}</span>`;
   const band = `<div class="pd-band">
-    ${p.items
+    ${p.groups
       .map(
-        (g, gi) =>
-          `<span class="pd-band-g">${g
-            .map((it, i) => {
+        (g) =>
+          `<span class="pd-band-g">${g.items
+            .map((it) => {
               const lit = it.text.trim() !== '';
-              return `<button class="pd-cell ${it.done ? 'on' : lit ? 'lit' : ''}" data-act="pd-jump" data-g="${gi}" data-i="${i}" aria-label="${t('project.groupN', { n: gi + 1 })} ${i + 1}"></button>`;
+              return `<button class="pd-cell ${it.done ? 'on' : lit ? 'lit' : ''}" data-act="pd-jump" data-g="${g.grp}" data-i="${it.idx}" aria-label="${t('project.groupN', { n: g.grp + 1 })} ${it.idx + 1}"></button>`;
             })
             .join('')}</span>`,
       )
       .join('')}
     <span class="pd-band-count">${done}/${filled}</span>
   </div>`;
-  const groups = p.items
-    .map((g, gi) => {
-      const gf = g.filter((x) => x.text.trim() !== '').length;
-      const open = isDetailGroupOpen(id, gi, gf);
+  const groups = p.groups
+    .map((g) => {
+      const gf = g.items.filter((x) => x.text.trim() !== '').length;
+      const open = isDetailGroupOpen(id, g.grp, gf);
       return `<div class="pd-group">
-        <button class="pd-group-head" data-act="pd-group" data-id="${id}" data-g="${gi}" data-filled="${gf}">
-          <span>${t('project.groupN', { n: gi + 1 })}</span><span class="pd-group-cnt">${gf}/5</span><span class="pd-chev ${open ? 'up' : ''}">⌄</span>
+        <button class="pd-group-head" data-act="pd-group" data-id="${id}" data-g="${g.grp}" data-filled="${gf}">
+          <span>${t('project.groupN', { n: g.grp + 1 })}</span><span class="pd-group-cnt">${gf}/${g.items.length}</span><span class="pd-chev ${open ? 'up' : ''}">⌄</span>
         </button>
-        ${open ? g.map((it, i) => itemRow(it, gi, i, id, scope, archived)).join('') : ''}
+        ${open ? g.items.map((it) => itemRow(it, g.grp, it.idx, id, scope, archived, groupTargets)).join('') : ''}
       </div>`;
     })
     .join('');
@@ -327,8 +329,10 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
 /** 15/15 全部完成 → toast 引导写小结（每项目最多提示一次，localStorage 记） */
 function checkAllDone(p: Project): void {
   if (p.archived) return;
-  const done = p.items.flat().filter((x) => x.done).length;
-  if (done !== 15) return;
+  const flat = p.groups.flatMap((g) => g.items);
+  const done = flat.filter((x) => x.done).length;
+  // [Project-v2] 引导判定：done == 总行数 > 0（不再是固定 15）
+  if (done === 0 || done !== flat.length) return;
   if (!summaryToastOnce(p.id)) return;
   toast(t('project.allDoneToast'), {
     label: t('project.writeSummary'),

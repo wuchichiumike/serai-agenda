@@ -37,6 +37,11 @@ export const handlers: { [K in Op['op']]: OpHandler<Extract<Op, { op: K }>> } = 
   'project.delete': project.projectDelete,
   'project.unarchive': project.projectUnarchive,
   'project.item': project.projectItem,
+  'project.hardDelete': project.projectHardDelete,
+  'project.item.add': project.projectItemAdd,
+  'project.item.remove': project.projectItemRemove,
+  'project.group.add': project.projectGroupAdd,
+  'project.group': project.projectGroup,
 };
 
 export type { OpHandler } from './types.js';

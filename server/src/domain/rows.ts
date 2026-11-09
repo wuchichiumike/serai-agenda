@@ -83,6 +83,11 @@ export const TABLES = {
     cols: ['project_id', 'grp', 'idx', 'text', 'done', 'updated_at'],
     numericPk: ['grp', 'idx'],
   },
+  project_groups: {
+    pk: ['project_id', 'grp'],
+    cols: ['project_id', 'grp', 'title', 'updated_at'],
+    numericPk: ['grp'],
+  },
 } as const satisfies Record<string, TableMeta>;
 
 export type TableName = keyof typeof TABLES;
@@ -241,6 +246,7 @@ export function scopesOfKey(key: EntityKey, row: Row | null = null): string[] {
     case 'projects':
       return [`project:${String(pk[0])}`, 'projects'];
     case 'project_items':
+    case 'project_groups':
       return [`project:${String(pk[0])}`, 'projects'];
   }
 }
@@ -249,7 +255,7 @@ export function scopesOfKey(key: EntityKey, row: Row | null = null): string[] {
 export function restoreOrder(keys: EntityKey[]): EntityKey[] {
   const rank = (k: EntityKey): number => {
     const { table } = parseKey(k);
-    return table === 'project_items' ? 1 : 0;
+    return table === 'project_items' || table === 'project_groups' ? 1 : 0;
   };
   return [...keys].sort((a, b) => rank(a) - rank(b));
 }

@@ -16,22 +16,34 @@ function createProject(t: TestCtx, title = '论文投稿'): string {
   return Object.values(r.created)[0]!;
 }
 
-/** 给 15 个圆点（3 组 × 5）逐条写入文本，每条一个 change，返回 changeId 序列 */
+/**
+ * 给 15 个圆点（3 组 × 5）逐条写入文本，每条一个 change，返回 changeId 序列。
+ * [Project-v2 p1] create 现在只种 3×3；每组第 4/5 条走 item.add 追加（老语义「15 行」保持）。
+ */
 function fillItems(t: TestCtx, pid: string): string[] {
   const changeIds: string[] = [];
   for (let g = 0; g < 3; g++) {
     for (let i = 0; i < 5; i++) {
       const r = applyOps(
         t.ctx,
-        [
-          {
-            op: 'project.item',
-            projectId: pid,
-            grp: g as 0 | 1 | 2,
-            idx: i,
-            text: `条目${g}${i}`,
-          },
-        ],
+        i < 3
+          ? [
+              {
+                op: 'project.item',
+                projectId: pid,
+                grp: g,
+                idx: i,
+                text: `条目${g}${i}`,
+              },
+            ]
+          : [
+              {
+                op: 'project.item.add',
+                projectId: pid,
+                grp: g,
+                text: `条目${g}${i}`,
+              },
+            ],
         meta(),
       );
       changeIds.push(r.changeId!);
@@ -101,13 +113,22 @@ describe('undo 不得级联删除 project_items（docs/02 FK 陷阱）', () => {
       t.ctx,
       [
         { op: 'project.create', id: pid, title: '新项目' },
-        ...Array.from({ length: 15 }, (_, n) => ({
-          op: 'project.item' as const,
-          projectId: pid,
-          grp: Math.floor(n / 5) as 0 | 1 | 2,
-          idx: n % 5,
-          text: `x${n}`,
-        })),
+        ...Array.from({ length: 15 }, (_, n) =>
+          n % 5 < 3
+            ? ({
+                op: 'project.item' as const,
+                projectId: pid,
+                grp: Math.floor(n / 5),
+                idx: n % 5,
+                text: `x${n}`,
+              })
+            : ({
+                op: 'project.item.add' as const,
+                projectId: pid,
+                grp: Math.floor(n / 5),
+                text: `x${n}`,
+              }),
+        ),
         { op: 'project.patch', id: pid, priority: 'A' as const },
       ],
       meta(),

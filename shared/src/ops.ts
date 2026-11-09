@@ -303,12 +303,50 @@ export const ProjectItemSchema = z
   .object({
     op: z.literal('project.item'),
     projectId: Uuid,
-    grp: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-    idx: z.int().min(0).max(4),
+    /** [Project-v2] 组模型放开：grp/idx 不再限 3×5，行必须已存在（item.add 建行） */
+    grp: z.int().min(0),
+    idx: z.int().min(0),
     text: ShortText.optional(),
     done: Bool.optional(),
   })
   .refine(nonEmptyPatch(['op', 'projectId', 'grp', 'idx']), emptyPatchMsg);
+
+/** [Project-v2 p1] 真删除：物理删项目行（FK 级联删条目与组），快照可整案撤销 */
+export const ProjectHardDeleteSchema = z.object({
+  op: z.literal('project.hardDelete'),
+  id: Uuid,
+});
+
+/** [Project-v2 p1] 新组：grp = max+1，只插组行（条目走 project.item.add） */
+export const ProjectGroupAddSchema = z.object({
+  op: z.literal('project.group.add'),
+  projectId: Uuid,
+});
+
+/** [Project-v2 p1] 组小标题（LEN_SHORT）；组行不存在：NotFound */
+export const ProjectGroupSchema = z.object({
+  op: z.literal('project.group'),
+  projectId: Uuid,
+  grp: z.int().min(0),
+  title: ShortText,
+});
+
+/** [Project-v2 p1] 组内追加条目：idx = max+1（允许空洞后接最大值） */
+export const ProjectItemAddSchema = z.object({
+  op: z.literal('project.item.add'),
+  projectId: Uuid,
+  grp: z.int().min(0),
+  text: ShortText.optional(),
+  done: Bool.optional(),
+});
+
+/** [Project-v2 p1] 删条目行：不重排，允许 idx 空洞（UI 按 idx 升序渲染） */
+export const ProjectItemRemoveSchema = z.object({
+  op: z.literal('project.item.remove'),
+  projectId: Uuid,
+  grp: z.int().min(0),
+  idx: z.int().min(0),
+});
 
 // —— 汇总 ——
 
@@ -341,6 +379,11 @@ export const OpSchema = z.discriminatedUnion('op', [
   ProjectDeleteSchema,
   ProjectUnarchiveSchema,
   ProjectItemSchema,
+  ProjectHardDeleteSchema,
+  ProjectGroupAddSchema,
+  ProjectGroupSchema,
+  ProjectItemAddSchema,
+  ProjectItemRemoveSchema,
 ]);
 
 /** 一次 applyOps 提交的 Op 数组：长度 ∈ [1, MAX_OPS_PER_CHANGE] */

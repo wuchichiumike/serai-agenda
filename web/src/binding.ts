@@ -319,20 +319,19 @@ export function toOp(
       const grp = Number(p[2]);
       const idx = Number(p[3]);
       const field = p[4];
-      if (!id || (grp !== 0 && grp !== 1 && grp !== 2)) return null;
-      if (!Number.isInteger(idx) || idx < 0 || idx > 4 || !field) return null;
-      const g = grp as 0 | 1 | 2;
-      const i = idx as 0 | 1 | 2 | 3 | 4;
+      // [Project-v2 p1] 组模型放开：grp/idx 不再限 3×5
+      if (!id || !Number.isInteger(grp) || grp < 0) return null;
+      if (!Number.isInteger(idx) || idx < 0 || !field) return null;
       if (field === 'text')
         return {
-          op: { op: 'project.item', projectId: id, grp: g, idx: i, text: str(value) },
-          coalesceKey: `project_items:${id}/${g}/${i}#text`,
+          op: { op: 'project.item', projectId: id, grp, idx, text: str(value) },
+          coalesceKey: `project_items:${id}/${grp}/${idx}#text`,
           scope: `project:${id}`,
         };
       if (field === 'done')
         return {
-          op: { op: 'project.item', projectId: id, grp: g, idx: i, done: value === true },
-          coalesceKey: `project_items:${id}/${g}/${i}#done`,
+          op: { op: 'project.item', projectId: id, grp, idx, done: value === true },
+          coalesceKey: `project_items:${id}/${grp}/${idx}#done`,
           scope: `project:${id}`,
         };
       return null;
@@ -698,10 +697,36 @@ export function applyLocal(r: BindResult): void {
       return;
     case 'project.item':
       store.patchLocal<Project>(scope, (pr) => {
-        const it = pr.items[op.grp]?.[op.idx];
+        const it = pr.groups.find((g) => g.grp === op.grp)?.items.find((x) => x.idx === op.idx);
         if (!it) return;
         if (op.text !== undefined) it.text = op.text;
         if (op.done !== undefined) it.done = op.done;
+      });
+      return;
+    case 'project.item.add':
+      store.patchLocal<Project>(scope, (pr) => {
+        const g = pr.groups.find((x) => x.grp === op.grp);
+        if (!g) return;
+        const idx = g.items.reduce((m, x) => Math.max(m, x.idx + 1), 0);
+        g.items.push({ grp: op.grp, idx, text: op.text ?? '', done: op.done ?? false });
+      });
+      return;
+    case 'project.item.remove':
+      store.patchLocal<Project>(scope, (pr) => {
+        const g = pr.groups.find((x) => x.grp === op.grp);
+        if (g) g.items = g.items.filter((x) => x.idx !== op.idx);
+      });
+      return;
+    case 'project.group.add':
+      store.patchLocal<Project>(scope, (pr) => {
+        const grp = pr.groups.reduce((m, x) => Math.max(m, x.grp + 1), 0);
+        pr.groups.push({ grp, title: '', items: [] });
+      });
+      return;
+    case 'project.group':
+      store.patchLocal<Project>(scope, (pr) => {
+        const g = pr.groups.find((x) => x.grp === op.grp);
+        if (g) g.title = op.title;
       });
       return;
     default:
@@ -1131,14 +1156,14 @@ export function wire(root: HTMLElement): void {
         for (const key of [...projUi.multi.sel]) {
           const g = Number(key.split(':')[0]);
           const i = Number(key.split(':')[1]);
-          if (!(g >= 0 && g <= 2) || !(i >= 0 && i <= 4)) continue;
-          const it = p.items[g]?.[i];
+          if (!(g >= 0) || !(i >= 0)) continue;
+          const it = p.groups.find((x) => x.grp === g)?.items.find((x) => x.idx === i);
           if (!it || it.text.trim() === '' || it.done) continue;
           const op: Op = {
             op: 'project.item',
             projectId: id,
-            grp: g as 0 | 1 | 2,
-            idx: i as 0 | 1 | 2 | 3 | 4,
+            grp: g,
+            idx: i,
             done: true,
           };
           sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
@@ -1249,27 +1274,23 @@ export function wire(root: HTMLElement): void {
         const g = Number(el.dataset.g);
         const i = Number(el.dataset.i);
         const to = Number(el.dataset.to);
-        if (!id || !(g >= 0 && g <= 2) || !(to >= 0 && to <= 2) || to === g)
-          return;
+        if (!id || !(g >= 0) || !(to >= 0) || to === g) return;
         const p = store.peek<Project>(`project:${id}`);
-        const cur = p?.items[g]?.[i];
+        const cur = p?.groups.find((x) => x.grp === g)?.items.find((x) => x.idx === i);
         if (!cur) return;
-        const idx = i as 0 | 1 | 2 | 3 | 4;
+        // [Project-v2 p2] 移组 = item.add（目标组追加）+ item.remove（源行删除）
         const write: Op = {
-          op: 'project.item',
+          op: 'project.item.add',
           projectId: id,
-          grp: to as 0 | 1 | 2,
-          idx,
+          grp: to,
           text: cur.text,
           done: cur.done,
         };
         const clear: Op = {
-          op: 'project.item',
+          op: 'project.item.remove',
           projectId: id,
-          grp: g as 0 | 1 | 2,
-          idx,
-          text: '',
-          done: false,
+          grp: g,
+          idx: i,
         };
         sync.enqueue(write, { debounceMs: 0, scope: `project:${id}` });
         sync.enqueue(clear, { debounceMs: 0, scope: `project:${id}` });
@@ -1279,18 +1300,16 @@ export function wire(root: HTMLElement): void {
         rerender();
         return;
       }
-      case 'del-pitem': {        // 删除行 = 清空该条 project.item（text 规范化为空 + 取消勾选）
+      case 'del-pitem': {        // [Project-v2 p2] 删除行 = item.remove（真删行，undo 可还原）
         const id = el.dataset.id ?? '';
         const g = Number(el.dataset.g);
         const i = Number(el.dataset.i);
-        if (!id || !(g >= 0 && g <= 2)) return;
+        if (!id || !(g >= 0) || !(i >= 0)) return;
         const op: Op = {
-          op: 'project.item',
+          op: 'project.item.remove',
           projectId: id,
-          grp: g as 0 | 1 | 2,
-          idx: i as 0 | 1 | 2 | 3 | 4,
-          text: '',
-          done: false,
+          grp: g,
+          idx: i,
         };
         sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
         applyLocal({ op, scope: `project:${id}` });

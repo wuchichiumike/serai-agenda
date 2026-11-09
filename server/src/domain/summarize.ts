@@ -10,6 +10,8 @@ function one(op: Op, p: OpPreview): string {
     case 'add':
       return p.after ? `${p.label} 新增：${p.after}` : `${p.label} 新增`;
     case 'del':
+      // [Project-v2] 摘要已自带动词（如「彻底删除项目《X》」）时不再加前缀
+      if (/^(彻底)?删除/.test(p.label)) return p.label;
       return `删除 ${p.label}${p.before ? `：${p.before}` : ''}`;
     case 'move':
       return `${p.label}${p.after ? `：${p.after}` : ''}`;

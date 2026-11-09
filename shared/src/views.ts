@@ -57,10 +57,18 @@ export type Movie = {
 };
 
 export type ProjectItem = {
-  grp: 0 | 1 | 2;
-  idx: 0 | 1 | 2 | 3 | 4;
+  /** [Project-v2] 组模型放开：grp/idx 不再限 3×5，允许空洞 */
+  grp: number;
+  idx: number;
   text: string;
   done: boolean;
+};
+
+/** [Project-v2] 组行（project_groups）+ 组内真实条目（按 idx 升序，空洞跳过） */
+export type ProjectGroup = {
+  grp: number;
+  title: string;
+  items: ProjectItem[];
 };
 
 // —— 日计划 ——
@@ -126,8 +134,8 @@ export type Project = {
   /** bit0 = 周日 … bit6 = 周六 */
   weekMask: number;
   position: number;
-  /** 3 组 × 5 个：items[grp][idx] */
-  items: ProjectItem[][];
+  /** [Project-v2] 组数不限：groups 按 grp 升序，每组 items 按 idx 升序 */
+  groups: ProjectGroup[];
   /** [Project-redesign p2] 已归档（软删未清除）；活跃项目省略此字段 */
   archived?: boolean;
 };

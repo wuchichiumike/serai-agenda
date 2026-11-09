@@ -118,7 +118,7 @@ describe('doctor · docs/09 §5 九项', () => {
     const r = await run(s);
     expect(r.exitCode).toBe(0);
     expect(byN(r, 1)?.mark).toBe('ok');
-    expect(byN(r, 2)?.detail).toContain('schema_version=5 最新');
+    expect(byN(r, 2)?.detail).toContain('schema_version=6 最新');
     expect(byN(r, 3)?.mark).toBe('ok');
     expect(byN(r, 4)?.detail).toContain('cf-ray');
     expect(byN(r, 5)?.mark).toBe('skip'); // ACCESS_MODE=cloudflare

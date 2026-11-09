@@ -24,14 +24,17 @@ const full = (id: string, over: Partial<Project> = {}): Project => ({
   summary: '第一行小结\n第二行',
   weekMask: 0b0111110,
   position: 1,
-  items: [0, 1, 2].map((g) =>
-    [0, 1, 2, 3, 4].map((i) => ({
-      grp: g as 0 | 1 | 2,
-      idx: i as 0 | 1 | 2 | 3 | 4,
+  // [Project-v2 p1] Project.items → groups（fixture 保持 3 组 × 5 行老数据形状）
+  groups: [0, 1, 2].map((g) => ({
+    grp: g,
+    title: '',
+    items: [0, 1, 2, 3, 4].map((i) => ({
+      grp: g,
+      idx: i,
       text: g === 0 && i < 2 ? `条目${g}-${i}` : '',
       done: g === 0 && i === 0,
     })),
-  ),
+  })),
   ...over,
 });
 

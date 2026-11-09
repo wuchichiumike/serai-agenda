@@ -15,7 +15,8 @@ import { EventBus, type ChangeEventMsg } from '../src/events/bus.js';
 import type { ApplyMeta } from '../src/domain/apply.js';
 import type { Row } from '../src/domain/rows.js';
 
-const MIGRATIONS = fileURLToPath(new URL('../migrations', import.meta.url));
+export const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
+const MIGRATIONS = MIGRATIONS_DIR;
 
 export const USER_ID = 'u-11111111-1111-4111-8111-111111111111';
 export const SESSION_ID = 'sess-1';
@@ -97,6 +98,7 @@ export const BIZ_TABLES = [
   'movies',
   'projects',
   'project_items',
+  'project_groups', // [Project-v2 p1] 组表纳入全量导出（可逆性比较）
 ] as const;
 
 export function dumpAll(db: DatabaseSync): Record<string, string[]> {

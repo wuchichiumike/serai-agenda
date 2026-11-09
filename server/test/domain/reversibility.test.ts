@@ -128,18 +128,24 @@ function genOp(r: () => number, w: World): Op {
       {
         op: 'project.item',
         projectId: id,
-        grp: int(r, 0, 2) as 0 | 1 | 2,
-        idx: int(r, 0, 4),
+        grp: int(r, 0, 2),
+        idx: int(r, 0, 2),
         text: txt(),
       },
       {
         op: 'project.item',
         projectId: id,
-        grp: int(r, 0, 2) as 0 | 1 | 2,
-        idx: int(r, 0, 4),
+        grp: int(r, 0, 2),
+        idx: int(r, 0, 2),
         done: true,
       },
+      // [Project-v2 p1] 组模型新 Op 进随机池
+      { op: 'project.item.add', projectId: id, grp: int(r, 0, 3), text: txt(), done: r() > 0.5 },
+      { op: 'project.item.remove', projectId: id, grp: int(r, 0, 3), idx: int(r, 0, 4) },
+      { op: 'project.group.add', projectId: id },
+      { op: 'project.group', projectId: id, grp: int(r, 0, 4), title: `组${w.n}` },
       { op: 'project.delete', id },
+      { op: 'project.hardDelete', id },
     );
   }
   return pick(r, pool);

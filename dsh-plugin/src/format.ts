@@ -164,14 +164,16 @@ export function project(p: Project): string {
     `项目「${p.title || '（未命名）'}」[${p.priority}]${p.date ? ` 截止 ${p.date}` : ''} id=${p.id}`,
   ];
   if (p.goals.trim() !== '') lines.push(`目标：${p.goals}`);
-  p.items.forEach((grp, gi) => {
-    const filled = grp.filter((it) => it.text.trim() !== '');
-    if (filled.length === 0) return;
-    lines.push(`${GRP_CN[gi] ?? `第${gi + 1}组`}：`);
+  // [Project-v2 p1] 组模型：组小标题优先，空标题回退旧默认名/第N组
+  for (const g of p.groups) {
+    const filled = g.items.filter((it) => it.text.trim() !== '');
+    if (filled.length === 0) continue;
+    const name = g.title.trim() !== '' ? g.title : (GRP_CN[g.grp] ?? `第${g.grp + 1}组`);
+    lines.push(`${name}：`);
     for (const it of filled) {
-      lines.push(`  [${it.done ? 'x' : ' '}] (${gi},${it.idx}) ${it.text}`);
+      lines.push(`  [${it.done ? 'x' : ' '}] (${g.grp},${it.idx}) ${it.text}`);
     }
-  });
+  }
   if (p.summary.trim() !== '') lines.push(`总结：${p.summary}`);
   return lines.join('\n');
 }

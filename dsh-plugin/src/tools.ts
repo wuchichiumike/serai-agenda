@@ -27,7 +27,7 @@ import { AgendaError } from './agenda-client.js';
 import type { Config } from './config.js';
 import * as format from './format.js';
 
-/** 26 种 Op 的速查表（字段与 shared/ops.ts 的 zod schema 一致，docs/03 §1）。 */
+/** 32 种 Op 的速查表（字段与 shared/ops.ts 的 zod schema 一致，docs/03 §1 + docs/PROJECT-REDESIGN 二期增补）。 */
 export const OP_QUICKREF = `Op 速查表（ops 数组每一项形如 { "op": "...", ... }）：
 - slot.set: date, hour(5-24), text            设置某小时格子（规范化后为空 = 删除）
 - slot.clear: date, hour                       清空格子
@@ -46,8 +46,13 @@ export const OP_QUICKREF = `Op 速查表（ops 数组每一项形如 { "op": "..
 - movie.add: year, title?, rate?, id?, after?  movie.patch: id, title?/rate?  movie.delete: id
 - project.create: title?, priority?(A|B|C), date?(date|null), id?
 - project.patch: id, title?/priority?/date?/mood?/goals?/summary?/weekMask?(0-127)
-- project.delete: id
-- project.item: projectId, grp(0-2), idx(0-4), text?, done?
+- project.delete: id                           软删（归档）
+- project.hardDelete: id                       [v2] 物理删除（级联条目/组，可撤销还原整案）
+- project.item: projectId, grp, idx, text?, done?   更新已存在的行（[v2] grp/idx 不限 3×5）
+- project.item.add: projectId, grp, text?, done?    [v2] 组内追加行 idx=max+1
+- project.item.remove: projectId, grp, idx     [v2] 删行不重排（允许空洞）
+- project.group.add: projectId                 [v2] 新组 grp=max+1（只插组行）
+- project.group: projectId, grp, title         [v2] 组小标题
 id 字段是 UUID；新增时省略 id 由服务端生成。一次最多 200 个 Op。`;
 
 const textOutput = {
@@ -199,7 +204,7 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
 
   ctx.tools.register(defineTool({
     name: 'agenda_get_project',
-    description: '读取一个项目的完整内容：目标、3 组 × 5 个条目（带勾选状态）、总结。',
+    description: '读取一个项目的完整内容：目标、分组清单（组标题 + 组内条目，带勾选状态）、总结。',
     parameters: {
       id: { type: 'string', required: true, description: '项目 id（UUID，来自 agenda_list_projects）' },
     },

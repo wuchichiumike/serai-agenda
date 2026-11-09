@@ -233,7 +233,10 @@ describe('toOp · docs/06 §4 表逐行', () => {
     expect(toOp('slot:2026-11-09', 'x')).toBeNull();
     expect(toOp('day:2026-11-09:nope', 'x')).toBeNull();
     expect(toOp('habit:2026-11:5:name', 'x')).toBeNull();
-    expect(toOp('pitem:x:9:0:text', 'x')).toBeNull();
+    // [Project-v2 p1] grp/idx 放开 3×5 限制：负数才非法，grp=9 现在合法
+    expect(toOp('pitem:x:-1:0:text', 'x')).toBeNull();
+    expect(toOp('pitem:x:9:0:text', 'x')).not.toBeNull();
+    expect(toOp('pitem:x:9:0:nope', 'x')).toBeNull();
   });
 });
 

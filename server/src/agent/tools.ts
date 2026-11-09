@@ -161,7 +161,7 @@ export function toolSpecs(): ToolSpec[] {
       type: 'function',
       function: {
         name: 'get_project',
-        description: '读取一个项目的完整数据（含 3×5 条目）。',
+        description: '读取一个项目的完整数据（分组：组标题 + 组内条目，带勾选状态）。',
         parameters: {
           type: 'object',
           properties: { id: { type: 'string', format: 'uuid' } },

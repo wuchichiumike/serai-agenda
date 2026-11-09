@@ -13,7 +13,7 @@ function bad(op: unknown) {
   expect(OpSchema.safeParse(op).success).toBe(false);
 }
 
-describe('Op schema — happy paths (all 27 kinds)', () => {
+describe('Op schema — happy paths (all 32 kinds)', () => {
   it('slot ops', () => {
     ok({ op: 'slot.set', date: '2026-11-09', hour: 15, text: '和导师开会' });
     ok({ op: 'slot.set', date: '2026-11-09', hour: 5, text: '' }); // 空 = 删除
@@ -126,6 +126,23 @@ describe('Op schema — validation rules (03 §1)', () => {
     ok({ op: 'project.unarchive', id: UUID_A });
     bad({ op: 'project.unarchive', id: '1' });
     bad({ op: 'project.unarchive' });
+  });
+  it('[Project-v2 p1] 组模型放开 + 真删除：新 Op 校验', () => {
+    ok({ op: 'project.hardDelete', id: UUID_A });
+    bad({ op: 'project.hardDelete', id: '1' });
+    ok({ op: 'project.group.add', projectId: UUID_A });
+    bad({ op: 'project.group.add', projectId: 'x' });
+    ok({ op: 'project.group', projectId: UUID_A, grp: 7, title: '任务分解' });
+    bad({ op: 'project.group', projectId: UUID_A, grp: -1, title: 'x' });
+    bad({ op: 'project.group', projectId: UUID_A, grp: 0, title: 'a'.repeat(201) });
+    ok({ op: 'project.item.add', projectId: UUID_A, grp: 3, text: '新条目', done: true });
+    ok({ op: 'project.item.add', projectId: UUID_A, grp: 0 });
+    bad({ op: 'project.item.add', projectId: UUID_A, grp: 0, text: 'a'.repeat(201) });
+    ok({ op: 'project.item.remove', projectId: UUID_A, grp: 12, idx: 30 });
+    bad({ op: 'project.item.remove', projectId: UUID_A, grp: 0, idx: -1 });
+    // grp/idx 放开：旧 CHECK（grp≤2 / idx≤4）不再拦截
+    ok({ op: 'project.item', projectId: UUID_A, grp: 5, idx: 9, text: 'x' });
+    bad({ op: 'project.item', projectId: UUID_A, grp: -1, idx: 0, text: 'x' });
   });
   it('[Movie-card] released/note 新字段：合法通过、越界拒绝', () => {
     ok({
