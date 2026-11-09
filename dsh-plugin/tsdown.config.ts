@@ -50,4 +50,27 @@ const config: UserConfig = {
   },
 }
 
-export default config
+/**
+ * 服务端入口 bundle：把 workspace 包 @serai-agenda/shared 打进 lib/index.js
+ * （docs/08 §1「构建时打包进来」）。安装到 dsh profile 后没有本 monorepo 的
+ * workspace 链接，shared 若留在运行时 import 会解析失败；zod 与 peer 依赖保持 external。
+ */
+const mainConfig: UserConfig = {
+  name: PLUGIN_ID,
+  entry: { index: 'lib/index.js' },
+  outDir: 'lib',
+  format: 'esm',
+  platform: 'node',
+  dts: false,
+  sourcemap: true,
+  clean: false,
+  deps: {
+    alwaysBundle: (id: string) => id.startsWith('@serai-agenda/'),
+    neverBundle: (id: string) => !id.startsWith('@serai-agenda/') && !id.startsWith('.') && !id.startsWith('/'),
+  },
+  outputOptions: {
+    entryFileNames: 'index.js',
+  },
+}
+
+export default [mainConfig, config]
