@@ -810,3 +810,36 @@ body.embed .logout-btn { display: none; }
   .pgrp-add { font-size: 13px; padding: 8px 2px; min-height: 34px; }
   .pgrp-addgroup { font-size: 14px; padding: 11px 0; min-height: 44px; }
 }
+
+/* ══ [Project-v2 p3] 项目页弹层统一 agenda 风格（.pop-*：米纸卡 + 1px 暖灰描边 +
+   现有圆角阴影变量；桌面居中卡片、移动底部弹出，同一 DOM 双 CSS）══ */
+.pop-scrim { position: fixed; inset: 0; z-index: 39; background: rgba(40, 34, 26, .28); }
+.pop-card { position: fixed; z-index: 40; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 40px)); background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
+.pop-head { font-family: var(--serif); font-weight: 600; font-size: 15px; text-align: center; margin-bottom: 4px; }
+.pop-body { font-size: 13px; color: var(--ink-2); line-height: 1.6; text-align: center; margin-bottom: 6px; }
+.pop-opt { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 14px; text-align: left; color: var(--ink); }
+.pop-opt:hover { border-color: var(--ink-3); }
+.pop-opt.on { border-color: var(--ink); font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.pop-opt.danger, .pop-ok.danger { color: #9a4434; }
+.pop-cancel { border: 0; background: none; color: var(--ink-3); padding: 8px; font-size: 14px; }
+.pop-btns { display: flex; gap: 8px; margin-top: 8px; }
+.pop-btns .ghost, .pop-btns .primary { flex: 1; }
+.pop-card .new-title-input { width: 100%; }
+.pop-card-float { background: var(--paper-2); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.pd-datebtn { border: 0; border-bottom: 1px dashed var(--line); background: none; font-size: 13px; color: var(--ink); padding: 2px 2px 1px; outline: none; }
+.pd-datebtn.empty { color: var(--ink-3); }
+.pd-datebtn:hover { border-bottom-color: var(--ink-3); }
+.pd-dateclear { border: 0; background: none; color: var(--ink-3); font-size: 11px; padding: 2px 4px; margin-left: 4px; }
+.pd-dateclear:hover { color: #9a4434; }
+.pd-readonly .pd-datebtn, .pd-readonly .pd-dateclear { pointer-events: none; opacity: .72; }
+@media (max-width: 768px) {
+  .pop-card { top: auto; bottom: 0; left: 50%; transform: translate(-50%, 0); width: 100%; max-width: 560px; border-radius: 20px 20px 0 0; border-bottom: 0; padding: 0 14px calc(var(--sab, 0px) + 16px); box-shadow: 0 -8px 30px rgba(40, 34, 26, .15); }
+  .pop-card .grabber { display: block; margin: 10px auto 6px; }
+  .pop-head { font-size: 16px; }
+  .pop-body { font-size: 14px; }
+  .pop-opt { min-height: 44px; font-size: 15px; }
+  .pop-cancel { min-height: 40px; }
+  .pop-btns .ghost, .pop-btns .primary { min-height: 44px; }
+  .pd-datebtn { font-size: 15px; padding: 4px 2px 3px; }
+  .pd-dateclear { font-size: 12px; padding: 4px 6px; }
+}

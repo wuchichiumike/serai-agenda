@@ -157,11 +157,17 @@ function listPanel(
     <div class="plist-seg">${seg('all', t('project.filterAll'))}${seg('A', 'A')}${seg('B', 'B')}${seg('C', 'C')}</div>
     <button class="plist-new" data-act="new-project">${t('project.newShort')}</button>
   </div>`;
+  // [Project-v2 p3] 新建项目输入：内联抽屉 → 统一 pop-card sheet（标题 + 保存/取消）
   const newBox = projUi.newOpen
-    ? `<div class="plist-newbox">
-        <input id="newTitle" class="new-title-input" placeholder="${t('project.namePh')}" autocomplete="off">
-        <button class="primary" data-act="save-new-project">${t('project.save')}</button>
-        <button class="ghost" data-act="cancel-new-project">${t('project.cancel')}</button>
+    ? `<div class="pop-scrim" data-act="cancel-new-project"></div>
+      <div class="pop-card show">
+        <div class="grabber"></div>
+        <div class="pop-head">${t('project.newBtn')}</div>
+        <input id="newTitle" class="new-title-input" placeholder="${t('project.namePh')}" autocomplete="off" maxlength="200">
+        <div class="pop-btns">
+          <button class="ghost" data-act="cancel-new-project">${t('project.cancel')}</button>
+          <button class="primary" data-act="save-new-project">${t('project.save')}</button>
+        </div>
       </div>`
     : '';
   const body = GROUP_META.map((meta) => {
@@ -195,15 +201,7 @@ function itemRow(
   const moveKey = `${gi}-${i}`;
   const acts = readonly
     ? ''
-    : projUi.movePick === moveKey
-      ? `<span class="pd-movepop">${groupTargets
-          .filter((x) => x !== gi)
-          .map(
-            (x) =>
-              `<button data-act="move-to" data-id="${id}" data-g="${gi}" data-i="${i}" data-to="${x}">${t('project.groupN', { n: x + 1 })}</button>`,
-          )
-          .join('')}<button data-act="move-cancel" aria-label="${t('common.close')}">✕</button></span>`
-      : filled
+    : filled
         ? `<span class="pd-acts">
             <button class="pd-act-btn" data-act="move-item" data-g="${gi}" data-i="${i}">${t('project.move')}</button>
             <button class="pd-act-btn" data-act="del-pitem" data-id="${id}" data-g="${gi}" data-i="${i}" aria-label="${t('common.delete')}">✕</button>
@@ -249,23 +247,42 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const today = store.me()?.today ?? '';
   const tp = parseYmd(today);
   const todayIdx = tp ? weekdaySundayFirst(tp.year, tp.month, tp.day) : -1;
-  // [Project-v2 p2] ⋯ 菜单：归档（软删）+ 删除（真删，project.hardDelete）；归档组内只留「删除」
+  // [Project-v2 p2/p3] ⋯ 菜单：归档（软删）+ 删除（真删 hardDelete）；归档组内只留「删除」。
+  // 弹层统一 agenda 风格 pop-card（桌面居中 / 移动底部）
   const menu = projUi.menuOpen
-    ? `<div class="pd-scrim" data-act="pd-menu"></div>
-      <div class="pd-menu">
-        ${archived ? '' : `<button data-act="archive-project" data-id="${id}">${t('project.archiveDone')}</button>`}
-        <button class="pd-menu-del" data-act="del-project" data-id="${id}">${t('project.hardDel')}</button>
+    ? `<div class="pop-scrim" data-act="pd-menu"></div>
+      <div class="pop-card show">
+        <div class="grabber"></div>
+        <div class="pop-head">${t('project.menu')}</div>
+        ${archived ? '' : `<button class="pop-opt" data-act="archive-project" data-id="${id}">${t('project.archiveDone')}</button>`}
+        <button class="pop-opt danger" data-act="del-project" data-id="${id}">${t('project.hardDel')}</button>
+        <button class="pop-cancel" data-act="pd-menu">${t('project.cancel')}</button>
       </div>`
     : '';
   const banner = archived
     ? `<div class="pd-banner"><span>${t('project.archivedBanner')}</span><button class="pd-restore" data-act="restore-project" data-id="${id}">${t('project.restore')}</button></div>`
     : '';
-  const prioPop = `<span class="pd-priopop ${projUi.prioPick ? 'open' : ''}">${['A', 'B', 'C']
+  // [Project-v2 p3] 长按三选弹层改 pop-card sheet（桌面 hover 内联小卡保留原交互）
+  const prioHover = `<span class="pd-priopop">${['A', 'B', 'C']
     .map(
       (x) =>
         `<button class="${x === p.priority ? 'on' : ''}" data-act="prio-pick" data-v="${x}" data-bind="${b('priority')}" data-scope="${scope}">${x}</button>`,
     )
     .join('')}</span>`;
+  const prioPop = projUi.prioPick
+    ? `<div class="pop-scrim" data-act="prio-close"></div>
+      <div class="pop-card show">
+        <div class="grabber"></div>
+        <div class="pop-head">${t('project.priorityLabel')}</div>
+        ${['A', 'B', 'C']
+          .map(
+            (x) =>
+              `<button class="pop-opt ${x === p.priority ? 'on' : ''}" data-act="prio-pick" data-v="${x}" data-bind="${b('priority')}" data-scope="${scope}">${x}</button>`,
+          )
+          .join('')}
+        <button class="pop-cancel" data-act="prio-close">${t('project.cancel')}</button>
+      </div>`
+    : '';
   // [Project-v2 p2] 进度规则：无任何真实条目行时整段隐藏（格数 = 真实行总数）
   const band =
     flat.length === 0
@@ -311,6 +328,27 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const addGroup = archived
     ? ''
     : `<button class="pgrp-addgroup" data-act="add-pgroup" data-id="${id}">${t('project.addGroup')}</button>`;
+  // [Project-v2 p3] 移组弹层：目标 = 全部现存组（显示组小标题，空标题回退「第N组」）
+  const movePop =
+    projUi.movePick && !archived
+      ? (() => {
+          const [mg, mi] = projUi.movePick.split('-').map(Number);
+          const targets = p.groups.filter((g) => g.grp !== mg);
+          if (targets.length === 0) return '';
+          return `<div class="pop-scrim" data-act="move-cancel"></div>
+            <div class="pop-card show">
+              <div class="grabber"></div>
+              <div class="pop-head">${t('project.move')}</div>
+              ${targets
+                .map(
+                  (g) =>
+                    `<button class="pop-opt" data-act="move-to" data-id="${id}" data-g="${mg}" data-i="${mi}" data-to="${g.grp}">${esc(g.title.trim()) || t('project.groupN', { n: g.grp + 1 })}</button>`,
+                )
+                .join('')}
+              <button class="pop-cancel" data-act="move-cancel">${t('project.cancel')}</button>
+            </div>`;
+        })()
+      : '';
   const firstLine = p.summary.split('\n')[0] ?? '';
   const summary = projUi.summaryOpen
     ? `<textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}" placeholder="${t('project.summaryPh')}">${esc(p.summary)}</textarea>`
@@ -318,7 +356,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const multiBar =
     projUi.multi.on && !archived
       ? `<div class="pd-scrim" data-act="multi-cancel"></div>
-        <div class="pd-multibar">
+        <div class="pd-multibar pop-card-float">
           <button class="ghost" data-act="multi-cancel">${t('common.cancel')}</button>
           <button class="primary" data-act="multi-done" data-id="${id}" ${projUi.multi.sel.size === 0 ? 'disabled' : ''}>${t('project.checkN', { n: projUi.multi.sel.size })}</button>
         </div>`
@@ -333,9 +371,9 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
       </div>
       ${menu}
       <div class="pd-row2">
-        <span class="pd-priowrap"><button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}" title="${t('project.prioHint')}">${t('project.priorityLabel')} ${p.priority}</button>${prioPop}</span>
+        <span class="pd-priowrap"><button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}" title="${t('project.prioHint')}">${t('project.priorityLabel')} ${p.priority}</button>${prioHover}</span>
         <span class="pd-mood">${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}</span>
-        <label class="pd-date"><span class="muted">${t('project.dateLabel')}</span> <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
+        <span class="pd-date"><span class="muted">${t('project.dateLabel')}</span> <button class="pd-datebtn ${p.date ? '' : 'empty'}" data-act="pick-date" data-id="${id}" data-d="${p.date ?? ''}">${p.date ? esc(p.date) : t('project.datePick')}</button>${p.date ? `<button class="pd-dateclear" data-act="clear-date" data-id="${id}">${t('project.clearDate')}</button>` : ''}</span>
       </div>
     </div>
     ${band}
@@ -355,7 +393,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
       ${weekdays(week, b('week'), scope, p.weekMask, todayIdx)}
     </div>
     ${opts.mobile && !archived ? `<button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>` : ''}
-    ${multiBar}
+    ${multiBar}${movePop}${prioPop}
   </div>`;
 }
 

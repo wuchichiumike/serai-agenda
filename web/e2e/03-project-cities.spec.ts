@@ -7,7 +7,8 @@ import { expect, test } from '@playwright/test';
 import { login, waitStatus } from './fixtures.js';
 
 test('新建项目 → 删除 → toast 撤销 → 项目恢复（docs/10 §3.2-3）', async ({ page }) => {
-  await page.on('dialog', (d) => void d.accept()); // del-project 走 confirm()
+  // [Project-v2 p3] 项目页删除确认从原生 confirm() 改为 agenda 风格确认 sheet（.pop-card），
+  // 语义保持：删除 → toast 撤销 → 恢复。此处不再注册 dialog 处理器（原生弹窗已不存在）。
   await login(page);
   await page.goto('/#/project');
   await expect(page.locator('[data-act="new-project"]')).toBeVisible({ timeout: 10_000 });
@@ -27,9 +28,11 @@ test('新建项目 → 删除 → toast 撤销 → 项目恢复（docs/10 §3.2-
   const pid = page.url().split('/project/')[1];
   expect(pid).toBeTruthy();
 
-  // 删除：详情页 ⋯ 菜单里的「删除项目」
+  // 删除：详情页 ⋯ 菜单里的「删除」→ 确认 sheet「彻底删除」
   await page.click('[data-act="pd-menu"]');
   await page.click('[data-act="del-project"]');
+  await expect(page.locator('.pop-card .pop-ok')).toBeVisible({ timeout: 10_000 });
+  await page.click('.pop-card .pop-ok');
   const toast = page.locator('#toast');
   await expect(toast).toContainText('已删除项目', { timeout: 10_000 });
   // toast 里的撤销按钮

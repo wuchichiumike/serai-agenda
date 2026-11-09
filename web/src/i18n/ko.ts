@@ -216,6 +216,7 @@ export const ko: Catalog<typeof zh> = {
   'project.addItem': '＋ 항목 추가',
   'project.addGroup': '＋ 그룹 추가',
   'project.hardDel': '삭제',
+  'project.hardDelOk': '영구 삭제',
   'project.hardDelConfirm': '프로젝트 "{title}"을(를) 삭제하시겠습니까? 나중에 "최근 변경"에서 취소할 수 있습니다.',
   'project.datePick': '날짜 선택',
   'project.clearDate': '날짜 지우기',

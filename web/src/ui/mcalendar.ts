@@ -148,7 +148,14 @@ function stepHead(title: string, ariaPrev: string, ariaNext: string): string {
 
 /* —— 日期选择器 —— */
 
-export function openDayPicker(current: string): void {
+/**
+ * 日期选择器。opts.onPick：传入时点日调用回调（不跳路由），并关闭 sheet
+ * （[Project-v2 p3] 项目页日期字段复用；现有调用方零破坏）。
+ */
+export function openDayPicker(
+  current: string,
+  opts?: { onPick?: (d: string) => void },
+): void {
   const p = parseYmd(current);
   if (!p) return;
   let viewY = p.year;
@@ -182,6 +189,11 @@ export function openDayPicker(current: string): void {
       if (!t) return;
       const date = t.dataset.date;
       if (date) {
+        if (opts?.onPick) {
+          opts.onPick(date);
+          close();
+          return;
+        }
         router.go({ view: 'day', date });
         close();
         return;

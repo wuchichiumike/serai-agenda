@@ -295,6 +295,41 @@ describe('组模型（[Project-v2 p2]）', () => {
   });
 });
 
+describe('弹层统一 + 日期选择（[Project-v2 p3]）', () => {
+  it('日期字段 = 按钮（有日期显示日期，无日期显示「选择日期」）+ 清除按钮', async () => {
+    const html = await render({ view: 'project', id: 'p1' });
+    expect(html).toContain('data-act="pick-date"');
+    expect(html).toContain('2026-11-14');
+    expect(html).toContain('data-act="clear-date"');
+    expect(html).not.toContain('type="date"');
+    const nd = await render({ view: 'project', id: 'p4' }); // 无期限
+    expect(nd).toContain('选择日期');
+    expect(nd).not.toContain('data-act="clear-date"');
+  });
+  it('⋯ 菜单 / 长按三选 / 移组 / 新建：全部 pop-card sheet DOM', async () => {
+    projUi.menuOpen = true;
+    const menu = await render({ view: 'project', id: 'p1' });
+    expect(menu).toContain('class="pop-card show"');
+    expect(menu).toContain('class="pop-scrim"');
+    expect(menu).toContain('pop-opt danger');
+    projUi.menuOpen = false;
+    projUi.prioPick = true;
+    const prio = await render({ view: 'project', id: 'p1' });
+    expect(prio).toContain('data-act="prio-close"');
+    expect((prio.match(/class="pop-opt on"/g) ?? []).length).toBe(1); // 当前优先级 A 高亮
+    projUi.prioPick = false;
+    projUi.movePick = '0-0';
+    const mv = await render({ view: 'project', id: 'p1' });
+    expect(mv).toContain('data-act="move-to"');
+    expect(mv).toContain('data-act="move-cancel"');
+    projUi.movePick = '';
+    projUi.newOpen = true;
+    const nw = await render({ view: 'project' });
+    expect(nw).toContain('id="newTitle"');
+    expect(nw).toContain('class="pop-card show"');
+  });
+});
+
 describe('移动 renderMobile（列表页 / 详情页）', () => {
   it('#/project = 列表页（含分段 + 折叠组）', async () => {
     const html = await renderMobile({ view: 'project' });

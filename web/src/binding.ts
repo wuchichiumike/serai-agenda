@@ -29,6 +29,8 @@ import {
   toggleDetailGroup,
   toggleGroup,
 } from './ui/projstate.js';
+import * as mcalendar from './ui/mcalendar.js';
+import { openConfirm } from './ui/confirm.js';
 import { toast } from './ui/toast.js';
 
 export type BindResult = { op: Op; coalesceKey?: string; scope: string };
@@ -832,7 +834,14 @@ async function delProject(id: string): Promise<void> {
   projUi.menuOpen = false;
   if (!id) return;
   const title = store.peek<Project>(`project:${id}`)?.title ?? '';
-  if (!confirm(t('project.hardDelConfirm', { title: title || t('project.untitled') }))) return;
+  // [Project-v2 p3] 项目页原生 confirm() → agenda 风格统一确认 sheet
+  const ok = await openConfirm({
+    title: t('project.confirmDelTitle'),
+    body: t('project.hardDelConfirm', { title: title || t('project.untitled') }),
+    ok: t('project.hardDelOk'),
+    danger: true,
+  });
+  if (!ok) return;
   try {
     // 先落盘该项目在队列里的待写 Op（如标题防抖），再删除，避免 patch 落在 delete 后 404
     await sync.flush();
@@ -970,7 +979,7 @@ export function wire(root: HTMLElement): void {
     const el = e.target as HTMLElement | null;
     if (!(el instanceof HTMLInputElement) || el.id !== 'newTitle') return;
     e.preventDefault();
-    el.closest<HTMLElement>('.plist-newbox')
+    el.closest<HTMLElement>('.pop-card')
       ?.querySelector<HTMLElement>('[data-act="save-new-project"]')
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
@@ -1399,6 +1408,35 @@ export function wire(root: HTMLElement): void {
         rerender();
         return;
       }
+      case 'pick-date': {
+        // [Project-v2 p3] 日期字段 → agenda 月历 sheet；点日 = project.patch{date}
+        const id = el.dataset.id ?? '';
+        if (!id) return;
+        const cur = el.dataset.d || store.me()?.today || '';
+        if (!cur) return;
+        mcalendar.openDayPicker(cur, {
+          onPick: (d) => {
+            const op: Op = { op: 'project.patch', id, date: d };
+            sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
+            applyLocal({ op, scope: `project:${id}` });
+            rerender();
+          },
+        });
+        return;
+      }
+      case 'clear-date': {
+        const id = el.dataset.id ?? '';
+        if (!id) return;
+        const op: Op = { op: 'project.patch', id, date: null };
+        sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
+        applyLocal({ op, scope: `project:${id}` });
+        rerender();
+        return;
+      }
+      case 'prio-close':
+        projUi.prioPick = false;
+        rerender();
+        return;
       case 'del-project':
         void delProject(el.dataset.id ?? router.currentRoute().id ?? '');
         return;

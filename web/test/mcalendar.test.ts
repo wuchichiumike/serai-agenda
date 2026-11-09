@@ -35,6 +35,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('openDayPicker · [Project-v2 p3] onPick 回调', () => {
+  it('传入 opts.onPick：点日调用回调、不跳路由、关闭 sheet', () => {
+    const picked: string[] = [];
+    openDayPicker('2026-11-09', { onPick: (d) => picked.push(d) });
+    const day = document.querySelector<HTMLElement>('.mcal-day[data-date="2026-11-20"]')!;
+    day.click();
+    expect(picked).toEqual(['2026-11-20']);
+    expect(router.go).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400); // 关闭动画 320ms 后移除节点
+    expect(document.querySelector('.mcal-scrim')).toBeNull(); // sheet 关闭
+  });
+  it('不传 opts（现有调用方）：点日照旧跳日计划（零破坏）', () => {
+    openDayPicker('2026-11-09');
+    document.querySelector<HTMLElement>('.mcal-day[data-date="2026-11-21"]')!.click();
+    expect(router.go).toHaveBeenCalledWith({ view: 'day', date: '2026-11-21' });
+  });
+});
+
 describe('buildDayGrid', () => {
   it('周日起始：2026-11 首格是 11/1（11-01 为周日，前导 0 格）', () => {
     const cells = buildDayGrid(2026, 11);

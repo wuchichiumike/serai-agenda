@@ -216,6 +216,7 @@ export const ja: Catalog<typeof zh> = {
   'project.addItem': '＋ 項目を追加',
   'project.addGroup': '＋ グループを追加',
   'project.hardDel': '削除',
+  'project.hardDelOk': '完全削除',
   'project.hardDelConfirm': 'プロジェクト「{title}」を削除しますか？この操作は後で「最近の変更」から元に戻せます。',
   'project.datePick': '日付を選択',
   'project.clearDate': '日付をクリア',

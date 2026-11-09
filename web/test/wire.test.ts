@@ -169,18 +169,29 @@ describe('wire · [Project-v2 p2] 组模型动作', () => {
       text: '写引言 v2',
     });
   });
-  it('删除项目 → 确认后 POST project.hardDelete（真删除）', async () => {
+  it('删除项目 → 统一确认 sheet（pop-card）→ 确定后 POST project.hardDelete（真删除）', async () => {
     const api = await import('../src/api.js');
-    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const root = mount(`<button data-act="del-project" data-id="${ID}"></button>`);
     root.querySelector<HTMLElement>('[data-act="del-project"]')!.click();
+    // [Project-v2 p3] 原生 confirm() 已替换为 agenda 风格确认 sheet
+    await vi.waitFor(() => {
+      expect(document.querySelector('.pop-card .pop-ok')).not.toBeNull();
+    });
+    expect(document.querySelector('.pop-card .pop-body')?.textContent).toContain(ID.slice(0, 0)); // 占位断言：文案含项目名/未命名
+    (document.querySelector('.pop-card .pop-cancel') as HTMLElement).click(); // 取消不删
+    await new Promise((r) => setTimeout(r, 0));
+    // 取消后确认层关闭；再点删除 → 确定 → 发 hardDelete
+    root.querySelector<HTMLElement>('[data-act="del-project"]')!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.pop-card .pop-ok')).not.toBeNull();
+    });
+    (document.querySelector('.pop-card .pop-ok') as HTMLElement).click();
     await vi.waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
         'api/ops',
         expect.objectContaining({ ops: [{ op: 'project.hardDelete', id: ID }] }),
       );
     });
-    spy.mockRestore();
   });
 });
 

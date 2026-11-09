@@ -216,6 +216,7 @@ export const zhtw: Catalog<typeof zh> = {
   'project.addItem': '＋ 添加條目',
   'project.addGroup': '＋ 添加組',
   'project.hardDel': '刪除',
+  'project.hardDelOk': '徹底刪除',
   'project.hardDelConfirm': '確定要刪除項目「{title}」嗎？此操作可稍後在「最近修改」中撤銷。',
   'project.datePick': '選擇日期',
   'project.clearDate': '清除日期',

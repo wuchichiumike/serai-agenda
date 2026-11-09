@@ -235,6 +235,7 @@ export const en: Catalog<typeof zh> = {
   'project.addItem': '＋ Add item',
   'project.addGroup': '＋ Add group',
   'project.hardDel': 'Delete',
+  'project.hardDelOk': 'Delete permanently',
   'project.hardDelConfirm': 'Delete project "{title}"? You can undo this later in Recent changes.',
   'project.datePick': 'Select date',
   'project.clearDate': 'Clear date',

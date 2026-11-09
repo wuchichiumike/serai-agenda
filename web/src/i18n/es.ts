@@ -216,6 +216,7 @@ export const es: Catalog<typeof zh> = {
   'project.addItem': '＋ Añadir elemento',
   'project.addGroup': '＋ Añadir grupo',
   'project.hardDel': 'Eliminar',
+  'project.hardDelOk': 'Eliminar definitivamente',
   'project.hardDelConfirm': '¿Seguro que quieres eliminar el proyecto «{title}»? Puedes deshacerlo en «Cambios recientes».',
   'project.datePick': 'Seleccionar fecha',
   'project.clearDate': 'Borrar fecha',
