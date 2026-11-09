@@ -1,0 +1,206 @@
+/**
+ * 手机版 UI 状态与导航胶水（视觉基准 prototype/Phone browsing）。
+ * 数据读写全部走既有 binding/store/sync 通路；本模块只承载
+ * 纯视图本地状态（时间轴过滤、cards tab、月格选中日、年历年份）、
+ * 底部 tab/sheet/滑动切页等导航事件，以及断点检测。
+ */
+
+import { parseYmd } from '@serai-agenda/shared/dates';
+import * as router from '../router.js';
+import * as store from '../store.js';
+
+export const mobileUi = {
+  /** 时间轴「全部 / 已填」过滤 */
+  dayCompact: false,
+  /** 0 = 阅读卡，1 = 电影卡 */
+  cardsTab: 0 as 0 | 1,
+  /** 月格选中日（YYYY-MM-DD），跨月导航时清空 */
+  monthSel: null as string | null,
+  /** 三年年历当前年（0 = 跟随今年） */
+  calYear: 0,
+  /** 上一次导航方向（切页动画用，渲染后消费清零） */
+  dir: 0,
+};
+
+const MQ = '(max-width: 768px)';
+let mq: MediaQueryList | null = null;
+
+export function isMobile(): boolean {
+  if (typeof window === 'undefined') return false;
+  mq ??= window.matchMedia(MQ);
+  return mq.matches;
+}
+
+export function onMobileChange(cb: (m: boolean) => void): void {
+  if (typeof window === 'undefined') return;
+  mq ??= window.matchMedia(MQ);
+  mq.addEventListener('change', (e) => cb(e.matches));
+}
+
+/** 相对日名（原型 relName）：今天/明天/后天/昨天/前天 */
+export function relName(date: string): string {
+  const a = parseYmd(date);
+  const t = parseYmd(store.me()?.today ?? '');
+  if (!a || !t) return '';
+  const diff = Math.round(
+    (Date.UTC(a.year, a.month - 1, a.day) - Date.UTC(t.year, t.month - 1, t.day)) / 864e5,
+  );
+  const names: Record<number, string> = { 0: '今天', 1: '明天', 2: '后天', [-1]: '昨天', [-2]: '前天' };
+  return names[diff] ?? '';
+}
+
+/** 周条 / 月格下方的小圆点（已填条数，最多 3 个；占位保持行高一致） */
+export const dots = (n: number): string =>
+  `<span class="dots">${'<i></i>'.repeat(Math.min(n, 3))}</span>`;
+
+/* —— 「更多」sheet —— */
+
+export function openMore(): void {
+  document.getElementById('moreSheet')?.classList.add('show');
+  document.getElementById('moreScrim')?.classList.add('show');
+}
+
+export function closeMore(): void {
+  document.getElementById('moreSheet')?.classList.remove('show');
+  document.getElementById('moreScrim')?.classList.remove('show');
+}
+
+/* —— 视图内的移动端本地动作 + 左右滑动切页 —— */
+
+const SHIFT_VIEWS = ['day', 'month', 'yearly', 'cards', 'review'];
+
+export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void {
+  viewEl.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!el) return;
+    switch (el.dataset.act) {
+      case 'day-compact':
+        mobileUi.dayCompact = el.dataset.v === '1';
+        rerender();
+        return;
+      case 'cards-tab': {
+        const next = Number(el.dataset.v) === 1 ? 1 : 0;
+        if (next === mobileUi.cardsTab) return;
+        mobileUi.cardsTab = next;
+        rerender();
+        return;
+      }
+      case 'cal-year':
+        mobileUi.calYear = Number(el.dataset.v) || 0;
+        rerender();
+        return;
+      case 'month-sel': {
+        const k = el.dataset.date ?? '';
+        if (!k) return;
+        mobileUi.monthSel = k;
+        const cur = router.currentRoute();
+        if (cur.view === 'month' && cur.date && k.slice(0, 7) !== cur.date)
+          router.go({ view: 'month', date: k.slice(0, 7) });
+        else rerender();
+        return;
+      }
+      case 'goto-view':
+        // 跳转由 binding 处理；这里只记 cards 的 tab（review 计数卡片）
+        if (el.dataset.tab !== undefined)
+          mobileUi.cardsTab = Number(el.dataset.tab) === 1 ? 1 : 0;
+        return;
+      default:
+        return;
+    }
+  });
+
+  /* 左右滑动切换 日/月/年（编辑中、横向滚动区内不触发；原型 touchstart/touchend） */
+  let sw: { x: number; y: number; t: number } | null = null;
+  viewEl.addEventListener(
+    'touchstart',
+    (e) => {
+      const t = e.touches[0];
+      if (e.touches.length !== 1 || !t || (e.target as HTMLElement).closest('.chips-scroll')) {
+        sw = null;
+        return;
+      }
+      sw = { x: t.clientX, y: t.clientY, t: Date.now() };
+    },
+    { passive: true },
+  );
+  viewEl.addEventListener(
+    'touchend',
+    (e) => {
+      const s = sw;
+      sw = null;
+      const p = e.changedTouches[0];
+      if (!s || !p) return;
+      const dx = p.clientX - s.x;
+      const dy = p.clientY - s.y;
+      if (Date.now() - s.t > 600 || Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6)
+        return;
+      const ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return;
+      const r = router.currentRoute();
+      if (!SHIFT_VIEWS.includes(r.view)) return;
+      mobileUi.dir = dx < 0 ? 1 : -1;
+      if (r.view === 'month') mobileUi.monthSel = null;
+      router.go(router.shift(r, dx < 0 ? 1 : -1));
+    },
+    { passive: true },
+  );
+}
+
+/* —— 键盘顶起抽屉（iOS Safari visualViewport，原型 fit()） —— */
+
+export function fitKeyboard(): void {
+  if (typeof window === 'undefined') return;
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const fit = (): void => {
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty('--kb', `${kb}px`);
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+  fit();
+}
+
+/* —— 下拉抽屉头部关闭（原型 chatGrab/.chat-head 拖拽） —— */
+
+export function wireChatDrag(close: () => void): void {
+  const el = document.getElementById('chat');
+  if (!el) return;
+  const targets: (HTMLElement | null)[] = [
+    document.getElementById('chatGrab'),
+    el.querySelector<HTMLElement>('.chat-head'),
+  ];
+  for (const t of targets) {
+    if (!t) continue;
+    let y0: number | null = null;
+    let dy = 0;
+    t.addEventListener(
+      'touchstart',
+      (e) => {
+        if ((e.target as HTMLElement).closest('#closeChat')) return;
+        y0 = e.touches[0]?.clientY ?? null;
+        dy = 0;
+        if (y0 !== null) el.classList.add('dragging');
+      },
+      { passive: true },
+    );
+    t.addEventListener(
+      'touchmove',
+      (e) => {
+        if (y0 === null) return;
+        dy = Math.max(0, (e.touches[0]?.clientY ?? y0) - y0);
+        el.style.transform = `translate(-50%, ${dy}px)`;
+      },
+      { passive: true },
+    );
+    const end = (): void => {
+      if (y0 === null) return;
+      y0 = null;
+      el.classList.remove('dragging');
+      el.style.transform = '';
+      if (dy > 90) close();
+    };
+    t.addEventListener('touchend', end);
+    t.addEventListener('touchcancel', end);
+  }
+}
