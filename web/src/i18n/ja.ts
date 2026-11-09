@@ -159,6 +159,7 @@ export const ja: Catalog<typeof zh> = {
   'review.tipCities': '旅リストでチェックした都市（重複除外）',
   'review.tipMovies': '映画カードでタイトルを入力した項目',
   'review.moments': '心に残る瞬間',
+  'review.addMoment': '＋ 追加',
   'review.sign1': '自分だけの本を書く — 私は著者であり、読者でもある',
   'review.sign2a': '自分だけの本を書く',
   'review.sign2b': '私は著者であり、読者でもある',

@@ -31,14 +31,14 @@ describe('withGhosts', () => {
     expect(ghostId(k, 7)).not.toBe(first);
   });
 
-  it('GHOST_MIN 与 docs/06 §5 一致', () => {
+  it('GHOST_MIN 与 docs/06 §5 一致（[UI-tweak] 电影与三清单初始占位下调为 3）', () => {
     expect(GHOST_MIN).toEqual({
       todo: 3,
-      wish: 6,
-      travel: 6,
-      shopping: 6,
+      wish: 3,
+      travel: 3,
+      shopping: 3,
       reading: 3,
-      movie: 7,
+      movie: 3,
     });
   });
 

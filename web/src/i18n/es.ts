@@ -159,6 +159,7 @@ export const es: Catalog<typeof zh> = {
   'review.tipCities': 'Ciudades marcadas en Viajes (sin duplicados)',
   'review.tipMovies': 'Entradas de cine con título',
   'review.moments': 'Momentos inolvidables',
+  'review.addMoment': '+ Añadir',
   'review.sign1': 'Escribir un libro propio: soy su autor y su lector',
   'review.sign2a': 'Escribir un libro propio',
   'review.sign2b': 'Soy su autor y su lector',

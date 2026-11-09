@@ -5,14 +5,14 @@
 
 import { uuid } from './binding.js';
 
-/** 各列表的最少行数（与 prototype seed 的空白行一致） */
+/** 各列表的最少行数（[UI-tweak] 电影与三清单初始占位下调为 3） */
 export const GHOST_MIN = {
   todo: 3,
-  wish: 6,
-  travel: 6,
-  shopping: 6,
+  wish: 3,
+  travel: 3,
+  shopping: 3,
   reading: 3,
-  movie: 7,
+  movie: 3,
 } as const;
 
 const registry = new Map<string, string>();

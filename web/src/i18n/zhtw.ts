@@ -159,6 +159,7 @@ export const zhtw: Catalog<typeof zh> = {
   'review.tipCities': '旅行清單中已勾選的城市（去重）',
   'review.tipMovies': '電影卡中填寫了片名的條目',
   'review.moments': '難忘的瞬間',
+  'review.addMoment': '＋ 添加',
   'review.sign1': '寫一本屬於自己的書，我是作者，也是讀者',
   'review.sign2a': '寫一本屬於自己的書',
   'review.sign2b': '我是作者，也是讀者',

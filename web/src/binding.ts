@@ -959,6 +959,29 @@ export function wire(root: HTMLElement): void {
         });
         return;
       }
+      case 'add-moment': {
+        // 「难忘的瞬间」加一条：从同 sheet 的 moments textarea 定位年份，
+        // 追加「· 」项目符号起头的新条目（与纸本一致），乐观更新后聚焦文末。
+        const ta = el
+          .closest<HTMLElement>('.sheet')
+          ?.querySelector<HTMLTextAreaElement>('textarea[data-bind^="year:"]');
+        const p = (ta?.dataset.bind ?? '').split(':');
+        const year = Number(p[1]);
+        if (p[0] !== 'year' || p[2] !== 'moments' || !Number.isInteger(year)) return;
+        const scope = `year:${year}`;
+        const cur = store.peek<YearView>(scope)?.moments ?? '';
+        const next = cur ? `${cur}\n· ` : '· ';
+        const op: Op = { op: 'year.patch', year, moments: next };
+        sync.enqueue(op, { coalesceKey: `years:${year}#moments`, debounceMs: 0, scope });
+        applyLocal({ op, scope });
+        if (ta) {
+          ta.value = next;
+          ta.focus();
+          ta.setSelectionRange(next.length, next.length);
+          ta.scrollIntoView?.({ block: 'nearest' });
+        }
+        return;
+      }
       case 'del-item': {
         const tpl = el.dataset.tpl ?? '';
         const ctx = el.dataset.ctx ?? '';

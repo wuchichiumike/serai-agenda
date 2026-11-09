@@ -176,6 +176,7 @@ export const en: Catalog<typeof zh> = {
   'review.tipCities': 'Checked cities in Trips (deduped)',
   'review.tipMovies': 'Entries with a title in Movie Cards',
   'review.moments': 'Moments',
+  'review.addMoment': '+ Add',
   'review.sign1': 'Writing a book of my own — I am its author, and its reader',
   'review.sign2a': 'Writing a book of my own',
   'review.sign2b': 'I am its author, and its reader',

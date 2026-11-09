@@ -159,6 +159,7 @@ export const fr: Catalog<typeof zh> = {
   'review.tipCities': 'Villes cochées dans Voyages (dédupliquées)',
   'review.tipMovies': 'Fiches de film avec un titre',
   'review.moments': 'Moments inoubliables',
+  'review.addMoment': '+ Ajouter',
   'review.sign1': 'Écrire mon propre livre : j’en suis l’auteur et le lecteur',
   'review.sign2a': 'Écrire mon propre livre',
   'review.sign2b': 'J’en suis l’auteur et le lecteur',

@@ -159,6 +159,7 @@ export const ko: Catalog<typeof zh> = {
   'review.tipCities': '여행 목록에서 체크한 도시(중복 제외)',
   'review.tipMovies': '영화 카드에 제목을 작성한 항목',
   'review.moments': '잊지 못할 순간',
+  'review.addMoment': '＋ 추가',
   'review.sign1': '나만의 책을 쓴다, 나는 저자이자 독자다',
   'review.sign2a': '나만의 책을 쓴다',
   'review.sign2b': '나는 저자이자 독자다',

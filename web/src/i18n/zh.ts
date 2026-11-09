@@ -177,6 +177,7 @@ export const zh = {
   'review.tipCities': '旅行清单中已勾选的城市（去重）',
   'review.tipMovies': '电影卡中填写了片名的条目',
   'review.moments': '难忘的瞬间',
+  'review.addMoment': '＋ 添加',
   'review.sign1': '写一本属于自己的书，我是作者，也是读者',
   'review.sign2a': '写一本属于自己的书',
   'review.sign2b': '我是作者，也是读者',

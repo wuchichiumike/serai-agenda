@@ -36,7 +36,8 @@ export async function render(route: Route): Promise<string> {
       ${counter(st.movies, t('review.moviesWatched'), t('review.unitMovie'), 'cards', t('review.tipMovies'), t('review.autoFromMovies'))}
     </div>
     <div class="sheet"><div class="sheet-title">${t('review.moments')} ${diamonds(b('momentsRate'), Y.momentsRate, scope)}</div>
-      <textarea class="free" style="min-height:280px" data-bind="${b('moments')}" data-scope="${scope}">${esc(Y.moments)}</textarea></div>
+      <textarea class="free" style="min-height:280px" data-bind="${b('moments')}" data-scope="${scope}">${esc(Y.moments)}</textarea>
+      <button class="add-row" data-act="add-moment">${t('review.addMoment')}</button></div>
   </div>
   <div class="quote">${t('review.sign1')}</div>`;
 }
@@ -70,6 +71,7 @@ export async function renderMobile(route: Route): Promise<string> {
   </div>
   <div class="muted" style="text-align:center">${st.cityList.length ? esc(st.cityList.join(' · ')) : t('review.autoNote')}</div>
   <div class="sheet"><div class="sheet-title">${t('review.moments')} ${diamonds(b('momentsRate'), Y.momentsRate, scope)}</div>
-    <textarea class="free" style="min-height:220px" data-bind="${b('moments')}" data-scope="${scope}">${esc(Y.moments)}</textarea></div>
+    <textarea class="free" style="min-height:220px" data-bind="${b('moments')}" data-scope="${scope}">${esc(Y.moments)}</textarea>
+    <button class="add-row" data-act="add-moment">${t('review.addMoment')}</button></div>
   <div class="quote">${t('review.sign2a')}<br>${t('review.sign2b')}</div>`;
 }
