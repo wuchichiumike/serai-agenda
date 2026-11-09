@@ -312,6 +312,16 @@ export function toOp(
           op: { op: 'project.patch', id, mood: iconValue(value) },
           scope: `project:${id}`,
         };
+      // [Project-v2 p2] 组小标题：project:<id>:group:<grp>:title
+      if (field === 'group') {
+        const grp = Number(p[3]);
+        if (!Number.isInteger(grp) || grp < 0 || p[4] !== 'title') return null;
+        return {
+          op: { op: 'project.group', projectId: id, grp, title: str(value) },
+          coalesceKey: `project_groups:${id}/${grp}#title`,
+          scope: `project:${id}`,
+        };
+      }
       return null;
     }
     case 'pitem': {
@@ -814,14 +824,20 @@ function saveNewProject(): void {
   });
 }
 
+/**
+ * [Project-v2 p2] 「删除」= project.hardDelete 物理删除（不可即时恢复，
+ * 可在「最近修改」撤销整案）。确认文案说明可撤销；成功后 toast 带撤销。
+ */
 async function delProject(id: string): Promise<void> {
   projUi.menuOpen = false;
-  if (!id || !confirm(t('toast.delProjectConfirm'))) return;
+  if (!id) return;
+  const title = store.peek<Project>(`project:${id}`)?.title ?? '';
+  if (!confirm(t('project.hardDelConfirm', { title: title || t('project.untitled') }))) return;
   try {
     // 先落盘该项目在队列里的待写 Op（如标题防抖），再删除，避免 patch 落在 delete 后 404
     await sync.flush();
     const res = await api.post<ApplyOpsResponse>('api/ops', {
-      ops: [{ op: 'project.delete', id }],
+      ops: [{ op: 'project.hardDelete', id }],
     });
     store.invalidate(res.scopes);
     if (res.changeId) {
@@ -887,6 +903,35 @@ async function restoreProject(id: string): Promise<void> {
 /**
  * 事件委托：input / change / click（docs/06 §4，替代 prototype 的 view 监听器）
  */
+/**
+ * [Project-v2 p2] 项目组占位行首次输入/勾选 → project.item.add（带该值），
+ * 乐观更新后把整行控件的 data-bind 重写为真实坐标并清 data-ghost，
+ * 之后按普通行处理（与 ghost.ts 的清单占位行语义一致）。
+ */
+function addGhostPitem(el: HTMLInputElement, field: string, value: unknown): void {
+  const id = el.dataset.ctx ?? '';
+  const grp = Number(el.dataset.g);
+  if (!id || !Number.isInteger(grp) || grp < 0) return;
+  const scope = `project:${id}`;
+  const op: Op =
+    field === 'done'
+      ? { op: 'project.item.add', projectId: id, grp, done: true }
+      : { op: 'project.item.add', projectId: id, grp, text: str(value) };
+  consumeGhost(el.dataset.gkey ?? '', Number(el.dataset.gslot ?? -1));
+  sync.enqueue(op, { debounceMs: field === 'done' ? 0 : 400, scope });
+  applyLocal({ op, scope });
+  // 刚 push 的本地行 = 组内最大 idx；重写整行坐标
+  const g = store.peek<Project>(scope)?.groups.find((x) => x.grp === grp);
+  const idx = g && g.items.length > 0 ? Math.max(...g.items.map((x) => x.idx)) : 0;
+  el.closest('.bullet')
+    ?.querySelectorAll<HTMLElement>('[data-ghost]')
+    .forEach((n) => {
+      delete n.dataset.ghost;
+      const f = (n.dataset.bind ?? '').split(':').pop();
+      n.dataset.bind = `pitem:${id}:${grp}:${idx}:${f}`;
+    });
+}
+
 export function wire(root: HTMLElement): void {
   if (root.dataset.wired === '1') return;
   root.dataset.wired = '1';
@@ -937,6 +982,10 @@ export function wire(root: HTMLElement): void {
     const bind = el.dataset.bind;
     if (!bind) return;
     const value = el.value;
+    if (el.dataset.ghost === '1' && el.dataset.tpl === 'pitem' && el instanceof HTMLInputElement) {
+      addGhostPitem(el, fieldOf(bind), value);
+      return;
+    }
     if (el.dataset.ghost === '1') {
       // 占位行第一次输入：先发 *.add（带这个 id 和当前值），之后按普通行处理
       const r = addOp(
@@ -969,6 +1018,10 @@ export function wire(root: HTMLElement): void {
     if (!(el instanceof HTMLInputElement) || el.type !== 'checkbox') return;
     const bind = el.dataset.bind;
     if (!bind) return;
+    if (el.dataset.ghost === '1' && el.dataset.tpl === 'pitem') {
+      addGhostPitem(el, 'done', true);
+      return;
+    }
     if (el.dataset.ghost === '1') {
       const r = addOp(
         el.dataset.tpl ?? '',
@@ -1314,6 +1367,35 @@ export function wire(root: HTMLElement): void {
         sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
         applyLocal({ op, scope: `project:${id}` });
         projUi.movePick = '';
+        rerender();
+        return;
+      }
+      case 'add-pitem': {
+        // [Project-v2 p2] ＋添加条目 = item.add 空行并聚焦新行
+        const id = el.dataset.id ?? '';
+        const grp = Number(el.dataset.g);
+        if (!id || !Number.isInteger(grp) || grp < 0) return;
+        const scope = `project:${id}`;
+        const op: Op = { op: 'project.item.add', projectId: id, grp };
+        sync.enqueue(op, { debounceMs: 0, scope });
+        applyLocal({ op, scope });
+        rerender();
+        requestAnimationFrame(() => {
+          const inputs = document.querySelectorAll<HTMLInputElement>(
+            `.pd-group[data-g="${grp}"] .bullet input[data-bind^="pitem:${id}:${grp}:"]`,
+          );
+          inputs[inputs.length - 1]?.focus();
+        });
+        return;
+      }
+      case 'add-pgroup': {
+        // [Project-v2 p2] ＋添加组 = group.add（grp=max+1，只插组行）
+        const id = el.dataset.id ?? '';
+        if (!id) return;
+        const scope = `project:${id}`;
+        const op: Op = { op: 'project.group.add', projectId: id };
+        sync.enqueue(op, { debounceMs: 0, scope });
+        applyLocal({ op, scope });
         rerender();
         return;
       }

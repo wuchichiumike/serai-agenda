@@ -786,3 +786,27 @@ body.embed .logout-btn { display: none; }
   .pd-multibar { bottom: 24px; }
   .pd-check { width: 16px; height: 16px; }
 }
+
+/* ══ [Project-v2 p2] 组模型样式（衬线数字头部 + 小标题 + 占位行 + 添加按钮）══ */
+.pgrp-head { display: flex; align-items: center; gap: 8px; padding: 9px 2px 4px; }
+.pgrp-fold { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: var(--ink-2); }
+.pgrp-num { font-family: var(--serif); font-weight: 600; font-size: 15px; color: var(--ink-2); min-width: 14px; text-align: center; }
+.pgrp-title { flex: 1; min-width: 0; border: 0; border-bottom: 1px dashed transparent; background: none; font-size: 12px; color: var(--ink-3); padding: 2px 2px 1px; outline: none; }
+.pgrp-title:hover, .pgrp-title:focus { border-bottom-color: var(--line); color: var(--ink-2); }
+.pgrp-title::placeholder { color: var(--ink-3); opacity: .7; }
+.pgrp-cnt { font-size: 12px; color: var(--ink-3); flex: none; }
+.pd-ghostrow .bullet { opacity: .55; }
+.pt-dot.ghost { cursor: default; }
+.pd-ghostrow .bullet input { border-bottom-color: transparent; }
+.pgrp-add { border: 0; background: none; color: var(--ink-3); font-size: 12px; padding: 4px 2px; text-align: left; }
+.pgrp-add:hover { color: var(--accent); }
+.pgrp-addgroup { display: block; width: 100%; margin-top: 8px; border: 1px dashed var(--line); background: none; border-radius: 10px; color: var(--ink-3); font-size: 13px; padding: 8px 0; }
+.pgrp-addgroup:hover { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 768px) {
+  .pgrp-head { padding: 12px 2px 6px; }
+  .pgrp-num { font-size: 16px; }
+  .pgrp-title { font-size: 13px; padding: 4px 2px 3px; }
+  .pgrp-cnt { font-size: 13px; }
+  .pgrp-add { font-size: 13px; padding: 8px 2px; min-height: 34px; }
+  .pgrp-addgroup { font-size: 14px; padding: 11px 0; min-height: 44px; }
+}

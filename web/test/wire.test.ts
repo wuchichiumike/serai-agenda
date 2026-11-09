@@ -114,6 +114,76 @@ describe('wire · 点击取消与位切换（docs/06 §4）', () => {
   });
 });
 
+describe('wire · [Project-v2 p2] 组模型动作', () => {
+  it('＋ 添加条目 → project.item.add 空行（grp 从 data-g）', () => {
+    const root = mount(`<button data-act="add-pitem" data-id="${ID}" data-g="2"></button>`);
+    root.querySelector<HTMLElement>('[data-act="add-pitem"]')!.click();
+    expect(enqueued[0]!.op).toEqual({ op: 'project.item.add', projectId: ID, grp: 2 });
+  });
+  it('＋ 添加组 → project.group.add', () => {
+    const root = mount(`<button data-act="add-pgroup" data-id="${ID}"></button>`);
+    root.querySelector<HTMLElement>('[data-act="add-pgroup"]')!.click();
+    expect(enqueued[0]!.op).toEqual({ op: 'project.group.add', projectId: ID });
+  });
+  it('组小标题输入 → project.group（coalesceKey project_groups:<id>/<grp>#title）', () => {
+    const root = mount(
+      `<input data-bind="project:${ID}:group:1:title" data-scope="project:${ID}">`,
+    );
+    const inp = root.querySelector<HTMLInputElement>('input')!;
+    inp.value = '进展记录';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(enqueued[0]!.op).toEqual({
+      op: 'project.group',
+      projectId: ID,
+      grp: 1,
+      title: '进展记录',
+    });
+    expect(enqueued[0]!.opts?.coalesceKey).toBe(`project_groups:${ID}/1#title`);
+  });
+  it('占位行首次输入 → project.item.add 带值，行 bind 重写为真实坐标', () => {
+    const root = mount(
+      `<div class="bullet" data-g="0"><input data-ghost="1" data-tpl="pitem" data-ctx="${ID}" data-g="0"
+        data-gkey="pitem:${ID}:0" data-gslot="0" data-scope="project:${ID}"
+        data-bind="pitem:${ID}:0:g0:text" value=""></div>`,
+    );
+    const inp = root.querySelector<HTMLInputElement>('input')!;
+    inp.value = '写引言';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(enqueued[0]!.op).toEqual({
+      op: 'project.item.add',
+      projectId: ID,
+      grp: 0,
+      text: '写引言',
+    });
+    expect(inp.dataset.ghost).toBeUndefined();
+    expect(inp.dataset.bind).toBe(`pitem:${ID}:0:0:text`);
+    // 之后按普通行：再输入 → project.item
+    enqueued.length = 0;
+    inp.value = '写引言 v2';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(enqueued[0]!.op).toEqual({
+      op: 'project.item',
+      projectId: ID,
+      grp: 0,
+      idx: 0,
+      text: '写引言 v2',
+    });
+  });
+  it('删除项目 → 确认后 POST project.hardDelete（真删除）', async () => {
+    const api = await import('../src/api.js');
+    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const root = mount(`<button data-act="del-project" data-id="${ID}"></button>`);
+    root.querySelector<HTMLElement>('[data-act="del-project"]')!.click();
+    await vi.waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        'api/ops',
+        expect.objectContaining({ ops: [{ op: 'project.hardDelete', id: ID }] }),
+      );
+    });
+    spy.mockRestore();
+  });
+});
+
 describe('wire · 占位行（docs/06 §5：首次输入 *.add，之后按普通行处理）', () => {
   const rowHtml = `
     <div class="todo travel" data-id="${ID}">

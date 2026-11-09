@@ -118,7 +118,8 @@ function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
   if (r.date) parts.push(t('project.dueShort', { d: mmdd(r.date) }));
   const mood = moodMini(r.mood);
   if (mood) parts.push(mood);
-  parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
+  // [Project-v2 p2] 进度规则：filledCount==0 不显示进度（只剩日期·心情）
+  if (r.filledCount > 0) parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
   const subHtml = parts.join('<span class="prow-sep">·</span>');
   // [Project-redesign p2] 移动列表行左滑露出「归档」（左滑手势在 wireMobileView 接线）
   const act =
@@ -130,7 +131,7 @@ function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
       <span class="prow-title">${recur}${esc(r.title || t('project.untitled'))}</span>
       <span class="prow-sub">${subHtml}</span>
     </span>
-    ${ringSvg(r.doneCount, r.filledCount)}
+    ${r.filledCount > 0 ? ringSvg(r.doneCount, r.filledCount) : ''}
   </button></div>`;
 }
 
@@ -223,6 +224,18 @@ function itemRow(
   </div>`;
 }
 
+/** [Project-v2 p2] 组末尾占位行：首次输入 → project.item.add 带该值 */
+function ghostRow(grp: number, slot: number, id: string, scope: string): string {
+  return `<div class="pd-rowwrap pd-ghostrow">
+    <div class="bullet">
+      <span class="pt-dot ghost" aria-hidden="true"></span>
+      <input value="" data-ghost="1" data-tpl="pitem" data-ctx="${id}" data-g="${grp}"
+        data-gkey="pitem:${id}:${grp}" data-gslot="${slot}" data-scope="${scope}"
+        data-bind="pitem:${id}:${grp}:g${slot}:text" placeholder="${t('project.itemPh')}">
+    </div>
+  </div>`;
+}
+
 function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const id = p.id;
   const archived = p.archived === true; // [Project-redesign p2] 只读 + 恢复
@@ -236,11 +249,12 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const today = store.me()?.today ?? '';
   const tp = parseYmd(today);
   const todayIdx = tp ? weekdaySundayFirst(tp.year, tp.month, tp.day) : -1;
+  // [Project-v2 p2] ⋯ 菜单：归档（软删）+ 删除（真删，project.hardDelete）；归档组内只留「删除」
   const menu = projUi.menuOpen
     ? `<div class="pd-scrim" data-act="pd-menu"></div>
       <div class="pd-menu">
-        <button data-act="archive-project" data-id="${id}" ${archived ? 'disabled' : ''}>${t('project.archiveDone')}</button>
-        ${archived ? '' : `<button class="pd-menu-del" data-act="del-project" data-id="${id}">${t('project.del')}</button>`}
+        ${archived ? '' : `<button data-act="archive-project" data-id="${id}">${t('project.archiveDone')}</button>`}
+        <button class="pd-menu-del" data-act="del-project" data-id="${id}">${t('project.hardDel')}</button>
       </div>`
     : '';
   const banner = archived
@@ -252,7 +266,11 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
         `<button class="${x === p.priority ? 'on' : ''}" data-act="prio-pick" data-v="${x}" data-bind="${b('priority')}" data-scope="${scope}">${x}</button>`,
     )
     .join('')}</span>`;
-  const band = `<div class="pd-band">
+  // [Project-v2 p2] 进度规则：无任何真实条目行时整段隐藏（格数 = 真实行总数）
+  const band =
+    flat.length === 0
+      ? ''
+      : `<div class="pd-band">
     ${p.groups
       .map(
         (g) =>
@@ -270,14 +288,29 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
     .map((g) => {
       const gf = g.items.filter((x) => x.text.trim() !== '').length;
       const open = isDetailGroupOpen(id, g.grp, gf);
-      return `<div class="pd-group">
-        <button class="pd-group-head" data-act="pd-group" data-id="${id}" data-g="${g.grp}" data-filled="${gf}">
-          <span>${t('project.groupN', { n: g.grp + 1 })}</span><span class="pd-group-cnt">${gf}/${g.items.length}</span><span class="pd-chev ${open ? 'up' : ''}">⌄</span>
+      // [Project-v2 p2] 组头部 = 衬线纯数字 + 组小标题 input + 折叠计数
+      const head = `<div class="pgrp-head">
+        <button class="pgrp-fold" data-act="pd-group" data-id="${id}" data-g="${g.grp}" data-filled="${gf}" aria-label="${t('project.groupN', { n: g.grp + 1 })}">
+          <span class="pgrp-num">${g.grp + 1}</span><span class="pd-chev ${open ? 'up' : ''}">⌄</span>
         </button>
-        ${open ? g.items.map((it) => itemRow(it, g.grp, it.idx, id, scope, archived, groupTargets)).join('') : ''}
+        <input class="pgrp-title" value="${esc(g.title)}" data-bind="project:${id}:group:${g.grp}:title" data-scope="${scope}" placeholder="${t('project.groupTitlePh')}" maxlength="200">
+        <span class="pgrp-cnt">${gf}/${g.items.length}</span>
       </div>`;
+      const rows = open
+        ? g.items
+            .map((it) => itemRow(it, g.grp, it.idx, id, scope, archived, groupTargets))
+            .join('') +
+          (archived ? '' : [0, 1, 2].map((k) => ghostRow(g.grp, k, id, scope)).join(''))
+        : '';
+      const add = archived
+        ? ''
+        : `<button class="pgrp-add" data-act="add-pitem" data-id="${id}" data-g="${g.grp}">${t('project.addItem')}</button>`;
+      return `<div class="pd-group" data-g="${g.grp}">${head}${rows}${add}</div>`;
     })
     .join('');
+  const addGroup = archived
+    ? ''
+    : `<button class="pgrp-addgroup" data-act="add-pgroup" data-id="${id}">${t('project.addGroup')}</button>`;
   const firstLine = p.summary.split('\n')[0] ?? '';
   const summary = projUi.summaryOpen
     ? `<textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}" placeholder="${t('project.summaryPh')}">${esc(p.summary)}</textarea>`
@@ -311,7 +344,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
         <button class="pd-toggle" data-act="pd-goals">${projUi.goalsOpen ? t('project.collapse') : t('project.expand')}</button></div>
       <textarea class="free lined" rows="${projUi.goalsOpen ? 10 : 3}" data-bind="${b('goals')}" data-scope="${scope}" placeholder="${t('project.goalsPh')}">${esc(p.goals)}</textarea>
     </div>
-    <div class="pd-sec pd-groups">${groups}</div>
+    <div class="pd-sec pd-groups">${groups}${addGroup}</div>
     <div class="pd-sec pd-sum">
       <div class="pd-sec-head"><span class="pd-sec-t">${t('project.summary')}</span>
         <button class="pd-toggle" data-act="pd-summary">${projUi.summaryOpen ? t('project.collapse') : t('project.expand')}</button></div>

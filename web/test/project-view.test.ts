@@ -43,6 +43,8 @@ const LIST: ProjectBrief[] = [
   brief('p2', '搬家', 'B', '2026-12-20'), // 以后
   brief('p3', '修水管', 'C', '2026-11-01'), // 逾期
   brief('p4', '学吉他', 'A', null), // 无期限
+  // [Project-v2 p2] 进度规则 fixture：filledCount==0（无真实行）
+  { ...brief('p5', '新项目', 'B', null), doneCount: 0, filledCount: 0 },
 ];
 
 const ARCHIVED: ProjectBrief[] = [brief('p9', '旧项目', 'B', '2026-10-01')];
@@ -58,6 +60,7 @@ vi.mock('../src/store.js', () => ({
       title: b.title,
       priority: b.priority,
       date: b.date,
+      ...(id === 'p5' ? { groups: [] } : {}),
       ...(id === 'p9' ? { archived: true } : {}),
     });
   },
@@ -196,7 +199,7 @@ describe('桌面 render（左列表 + 右单页纸）', () => {
     expect(html).toContain('第一行小结');
     expect(html).toContain('data-act="pd-jump"');
     expect(html).toContain('data-row="0-0"');
-    expect(html).toContain('class="pd-group-head"');
+    expect(html).toContain('class="pgrp-head"');
     // 组 2/3 全空默认折叠 → 无对应行
     expect(html).not.toContain('data-row="1-0"');
   });
@@ -244,6 +247,51 @@ describe('长按多选（[Project-redesign p3]）', () => {
     const html = await renderMobile({ view: 'project', id: 'p9' });
     expect(html).not.toContain('multi-mode');
     expect(html).not.toContain('data-act="multi-done"');
+  });
+});
+
+describe('组模型（[Project-v2 p2]）', () => {
+  it('组头部 = 衬线数字 + 小标题 input + 折叠计数；组末 3 个 ghost 占位行 + ＋添加条目；末尾 ＋添加组', async () => {
+    const html = await render({ view: 'project', id: 'p1' });
+    expect(html).toContain('class="pgrp-num"');
+    expect(html).toContain('>1</span>');
+    expect(html).toContain('data-bind="project:p1:group:0:title"');
+    expect(html).toContain('placeholder="小标题"');
+    expect(html).toContain('data-ghost="1" data-tpl="pitem"');
+    expect((html.match(/data-gkey="pitem:p1:0"/g) ?? []).length).toBe(3);
+    expect(html).toContain('data-act="add-pitem"');
+    expect(html).toContain('＋ 添加条目');
+    expect(html).toContain('data-act="add-pgroup"');
+    expect(html).toContain('＋ 添加组');
+    // 组 0：2 条已填 / 5 行
+    expect(html).toContain('2/5');
+  });
+  it('进度规则：filledCount==0 列表行无进度、无环；详情进度带整段隐藏', async () => {
+    const html = await render({ view: 'project' });
+    // p5 = filledCount 0 的项目（fixture 扩展见 full({groups: []})）
+    const row = html.slice(html.indexOf('data-id="p5"'));
+    const sub = row.slice(0, row.indexOf('</button>'));
+    expect(sub).not.toContain('prow-ring');
+    expect(sub).not.toContain('0/0');
+    const detail = await render({ view: 'project', id: 'p5' });
+    expect(detail).not.toContain('pd-band');
+    // 有真实行后进度带显示且格数 = 真实行数
+    const d1 = await render({ view: 'project', id: 'p1' });
+    expect((d1.match(/pd-cell/g) ?? []).length).toBe(15);
+  });
+  it('⋯ 菜单：归档 + 删除（真删）两项；归档组详情菜单只留删除', async () => {
+    projUi.menuOpen = true;
+    const html = await render({ view: 'project', id: 'p1' });
+    expect(html).toContain('data-act="archive-project"');
+    expect(html).toContain('data-act="del-project"');
+    const arch = await render({ view: 'project', id: 'p9' });
+    expect(arch).not.toContain('data-act="archive-project" data-id="p9"');
+  });
+  it('归档详情无 ghost / 添加按钮（只读）', async () => {
+    const html = await render({ view: 'project', id: 'p9' });
+    expect(html).not.toContain('data-act="add-pitem"');
+    expect(html).not.toContain('data-act="add-pgroup"');
+    expect(html).not.toContain('data-ghost');
   });
 });
 

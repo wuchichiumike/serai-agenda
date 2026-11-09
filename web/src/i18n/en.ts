@@ -231,6 +231,14 @@ export const en: Catalog<typeof zh> = {
   'project.archive': 'Archive',
   'project.archivedBanner': 'Archived',
   'project.restore': 'Restore',
+  'project.groupTitlePh': 'Subtitle',
+  'project.addItem': '＋ Add item',
+  'project.addGroup': '＋ Add group',
+  'project.hardDel': 'Delete',
+  'project.hardDelConfirm': 'Delete project "{title}"? You can undo this later in Recent changes.',
+  'project.datePick': 'Select date',
+  'project.clearDate': 'Clear date',
+  'project.confirmDelTitle': 'Delete project',
   'toast.projectArchived': 'Project archived',
 
   /* —— 三年年历 —— */

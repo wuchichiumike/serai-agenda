@@ -232,6 +232,14 @@ export const zh = {
   'project.archive': '归档',
   'project.archivedBanner': '已归档',
   'project.restore': '恢复',
+  'project.groupTitlePh': '小标题',
+  'project.addItem': '＋ 添加条目',
+  'project.addGroup': '＋ 添加组',
+  'project.hardDel': '删除',
+  'project.hardDelConfirm': '确定要删除项目「{title}」吗？此操作可稍后在「最近修改」中撤销。',
+  'project.datePick': '选择日期',
+  'project.clearDate': '清除日期',
+  'project.confirmDelTitle': '删除项目',
   'toast.projectArchived': '已归档项目',
 
   /* —— 三年年历 —— */
