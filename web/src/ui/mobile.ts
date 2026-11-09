@@ -15,6 +15,8 @@ export const mobileUi = {
   dayCompact: false,
   /** 项目列表分段过滤（[Project-redesign p1]，桌面共用） */
   projFilter: 'all' as 'all' | 'A' | 'B' | 'C',
+  /** 项目详情长按多选态（[Project-redesign p3]，key = `${g}:${i}`） */
+  multi: { on: false, sel: new Set<string>() },
   /** 0 = 阅读卡，1 = 电影卡 */
   cardsTab: 0 as 0 | 1,
   /** 月格选中日（YYYY-MM-DD），跨月导航时清空 */
@@ -124,6 +126,59 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
 
   /* 左右滑动切换 日/月/年（编辑中、横向滚动区内不触发；原型 touchstart/touchend） */
   let sw: { x: number; y: number; t: number } | null = null;
+
+  /* [Project-redesign p3] 详情行长按 500ms → 进入多选（勾选态）；点行切换选中 */
+  let mlp: ReturnType<typeof setTimeout> | null = null;
+  let mlpFired = false;
+  const mlpCancel = (): void => {
+    if (mlp) {
+      clearTimeout(mlp);
+      mlp = null;
+    }
+  };
+  viewEl.addEventListener(
+    'touchstart',
+    (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('.pd-rowwrap .bullet');
+      if (!row || e.touches.length !== 1) return;
+      mlpCancel();
+      mlpFired = false;
+      mlp = setTimeout(() => {
+        mlpFired = true;
+        mobileUi.multi.on = true;
+        mobileUi.multi.sel.clear();
+        if (row.dataset.g !== undefined && row.dataset.i !== undefined)
+          mobileUi.multi.sel.add(`${row.dataset.g}:${row.dataset.i}`);
+        rerender();
+      }, 500);
+    },
+    { passive: true },
+  );
+  viewEl.addEventListener('touchmove', mlpCancel, { passive: true });
+  viewEl.addEventListener('touchend', () => {
+    mlpCancel();
+    setTimeout(() => {
+      mlpFired = false;
+    }, 350);
+  });
+  viewEl.addEventListener('touchcancel', mlpCancel);
+  viewEl.addEventListener(
+    'click',
+    (e) => {
+      if (!mobileUi.multi.on) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('.pd-multibar, [data-act="multi-tick"]')) return;
+      const bullet = t.closest<HTMLElement>('.pd-rowwrap .bullet');
+      if (!bullet) return;
+      e.stopPropagation(); // 拦截 binding 的行内控件动作（capture 先于 binding 冒泡）
+      if (mlpFired) return; // 长按刚进入多选：吞掉这次 click
+      const key = `${bullet.dataset.g}:${bullet.dataset.i}`;
+      if (mobileUi.multi.sel.has(key)) mobileUi.multi.sel.delete(key);
+      else mobileUi.multi.sel.add(key);
+      rerender();
+    },
+    true,
+  );
 
   /* [Project-redesign p2] 行左滑：列表行露出「归档」、详情行露出「移组/删除」 */
   let rowSw: { x: number; y: number; el: HTMLElement; dx: number } | null = null;

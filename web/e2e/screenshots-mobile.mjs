@@ -114,7 +114,7 @@ try {
   await go('#/month', '.mgrid .mcell');
   await shot('month');
 
-  await go('#/project', '.pchip');
+  await go('#/project', '.plist .prow');
   await shot('project');
 
   await go('#/yearly', '.todo-list');

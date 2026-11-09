@@ -226,6 +226,8 @@ export const zh = {
   'project.menu': '更多',
   'project.soon': '即将上线',
   'project.archiveDone': '完结归档',
+  'project.checkN': '勾选 {n} 项',
+  'project.multiPick': '选择条目',
   'project.groupArchived': '已归档',
   'project.archive': '归档',
   'project.archivedBanner': '已归档',

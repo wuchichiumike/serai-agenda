@@ -1109,6 +1109,46 @@ export function wire(root: HTMLElement): void {
         rerender();
         return;
       }
+      case 'multi-tick': {
+        const key = `${el.dataset.g}:${el.dataset.i}`;
+        const sel = projUi.multi.sel;
+        if (sel.has(key)) sel.delete(key);
+        else sel.add(key);
+        rerender();
+        return;
+      }
+      case 'multi-cancel':
+        projUi.multi.on = false;
+        projUi.multi.sel.clear();
+        rerender();
+        return;
+      case 'multi-done': {
+        // 确认勾选：N 条 project.item done=true 同一 tick 入队 → 一次 change 整体可撤销
+        const id = el.dataset.id ?? router.currentRoute().id ?? '';
+        if (!id) return;
+        const p = store.peek<Project>(`project:${id}`);
+        if (!p) return;
+        for (const key of [...projUi.multi.sel]) {
+          const g = Number(key.split(':')[0]);
+          const i = Number(key.split(':')[1]);
+          if (!(g >= 0 && g <= 2) || !(i >= 0 && i <= 4)) continue;
+          const it = p.items[g]?.[i];
+          if (!it || it.text.trim() === '' || it.done) continue;
+          const op: Op = {
+            op: 'project.item',
+            projectId: id,
+            grp: g as 0 | 1 | 2,
+            idx: i as 0 | 1 | 2 | 3 | 4,
+            done: true,
+          };
+          sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
+          applyLocal({ op, scope: `project:${id}` });
+        }
+        projUi.multi.on = false;
+        projUi.multi.sel.clear();
+        rerender();
+        return;
+      }
       case 'goto-day':
         router.go({ view: 'day', date: el.dataset.date });
         return;
@@ -1239,8 +1279,7 @@ export function wire(root: HTMLElement): void {
         rerender();
         return;
       }
-      case 'del-pitem': {
-        // 删除行 = 清空该条 project.item（text 规范化为空 + 取消勾选）
+      case 'del-pitem': {        // 删除行 = 清空该条 project.item（text 规范化为空 + 取消勾选）
         const id = el.dataset.id ?? '';
         const g = Number(el.dataset.g);
         const i = Number(el.dataset.i);

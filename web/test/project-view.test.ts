@@ -95,6 +95,8 @@ beforeEach(() => {
   projUi.goalsOpen = false;
   projUi.summaryOpen = false;
   projUi.detailOpen.clear();
+  projUi.multi.on = false;
+  projUi.multi.sel.clear();
   mem.clear();
 });
 
@@ -220,6 +222,25 @@ describe('归档组（[Project-redesign p2]）', () => {
     expect(html).toContain('data-act="archive-project"');
     const archRow = html.slice(html.indexOf('data-id="p9"'));
     expect(archRow.slice(0, 400)).not.toContain('data-act="archive-project"');
+  });
+});
+
+describe('长按多选（[Project-redesign p3]）', () => {
+  it('多选态：行复选框 + 底部「勾选 N 项」确认栏', async () => {
+    projUi.multi.on = true;
+    projUi.multi.sel.add('0:1');
+    const html = await renderMobile({ view: 'project', id: 'p1' });
+    expect(html).toContain('multi-mode');
+    expect(html).toContain('data-act="multi-tick"');
+    expect(html).toContain('data-act="multi-done"');
+    expect(html).toContain('data-act="multi-cancel"');
+    expect(html).toContain('勾选 1 项');
+  });
+  it('归档详情不进多选', async () => {
+    projUi.multi.on = true;
+    const html = await renderMobile({ view: 'project', id: 'p9' });
+    expect(html).not.toContain('multi-mode');
+    expect(html).not.toContain('data-act="multi-done"');
   });
 });
 

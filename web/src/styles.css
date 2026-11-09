@@ -770,3 +770,19 @@ body.embed .logout-btn { display: none; }
   .pd-banner { padding: 10px 12px; font-size: 14px; }
   .pd-banner .pd-restore { min-height: 34px; padding: 6px 16px; }
 }
+
+/* ══ [Project-redesign p3] 手势与打磨 ══ */
+/* 桌面两栏回归：320px 列表列；768–1024 区间保持两栏、列表收窄 240px */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .proj-wrap { grid-template-columns: 240px minmax(0, 1fr); gap: 14px; }
+  .pd { padding: 14px 16px 10px; }
+}
+/* 长按多选（移动为主；桌面 hover 动作已覆盖，不强制） */
+.pd-check { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.pd.multi-mode .bullet input[type=text], .pd.multi-mode .bullet .pt-dot { pointer-events: none; }
+.pd-multibar { position: fixed; z-index: 45; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h, 58px) + var(--sab, 0px)); display: flex; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px 12px; }
+.pd-multibar .primary[disabled] { opacity: .5; }
+@media (min-width: 769px) {
+  .pd-multibar { bottom: 24px; }
+  .pd-check { width: 16px; height: 16px; }
+}

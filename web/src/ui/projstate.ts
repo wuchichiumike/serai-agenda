@@ -9,8 +9,7 @@ import { mobileUi } from './mobile.js';
 
 export type ProjFilter = 'all' | 'A' | 'B' | 'C';
 
-export const projUi = {
-  get filter(): ProjFilter {
+export const projUi = {  get filter(): ProjFilter {
     return mobileUi.projFilter;
   },
   set filter(v: ProjFilter) {
@@ -30,8 +29,11 @@ export const projUi = {
   summaryOpen: false,
   /** 详情三组清单显式折叠态（会话内，key = `${id}:${g}`） */
   detailOpen: new Map<string, boolean>(),
-  /** 三期：长按多选模式（选中 key = `${g}:${i}`） */
-  multi: { on: false, sel: new Set<string>() },
+  /** 三期：长按多选模式（选中 key = `${g}:${i}`）；状态寄存在 mobileUi，
+   *  使 wireMobileView（点击行切换选中）无需反向依赖本模块 */
+  get multi(): { on: boolean; sel: Set<string> } {
+    return mobileUi.multi;
+  },
 };
 
 /** 切换列表分组折叠态时重置这些一次性弹层 */
