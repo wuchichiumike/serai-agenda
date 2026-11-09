@@ -855,8 +855,9 @@ async function delProject(id: string): Promise<void> {
     } else {
       toast(t('toast.projectDeleted'));
     }
-    const list = await store.projects();
-    router.go(list[0] ? { view: 'project', id: list[0].id } : { view: 'project' });
+    // [Project-v3 用户要求] 删除项目后直接回项目列表页，不跳到下一个项目详情
+    //（桌面两栏无 id 时 main.ts 自动选中首个项目，观感不变；归档保留跳下一个便于连续清理）
+    router.go({ view: 'project' });
   } catch (e) {
     toast(errMsg(e));
   }
