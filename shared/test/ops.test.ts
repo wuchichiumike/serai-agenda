@@ -13,7 +13,7 @@ function bad(op: unknown) {
   expect(OpSchema.safeParse(op).success).toBe(false);
 }
 
-describe('Op schema — happy paths (all 26 kinds)', () => {
+describe('Op schema — happy paths (all 27 kinds)', () => {
   it('slot ops', () => {
     ok({ op: 'slot.set', date: '2026-11-09', hour: 15, text: '和导师开会' });
     ok({ op: 'slot.set', date: '2026-11-09', hour: 5, text: '' }); // 空 = 删除
@@ -59,6 +59,7 @@ describe('Op schema — happy paths (all 26 kinds)', () => {
     ok({ op: 'project.create', title: '论文投稿', priority: 'A', date: null });
     ok({ op: 'project.patch', id: UUID_A, weekMask: 127, mood: 2 });
     ok({ op: 'project.delete', id: UUID_A });
+    ok({ op: 'project.unarchive', id: UUID_A });
     ok({
       op: 'project.item',
       projectId: UUID_A,
@@ -120,6 +121,11 @@ describe('Op schema — validation rules (03 §1)', () => {
   });
   it('unknown op rejected', () => {
     bad({ op: 'slot.rename', date: '2026-11-09', hour: 9 });
+  });
+  it('[Project-redesign p2] project.unarchive：仅 op+id，id 必须 UUID', () => {
+    ok({ op: 'project.unarchive', id: UUID_A });
+    bad({ op: 'project.unarchive', id: '1' });
+    bad({ op: 'project.unarchive' });
   });
   it('[Movie-card] released/note 新字段：合法通过、越界拒绝', () => {
     ok({

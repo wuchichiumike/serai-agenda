@@ -128,6 +128,8 @@ export type Project = {
   position: number;
   /** 3 组 × 5 个：items[grp][idx] */
   items: ProjectItem[][];
+  /** [Project-redesign p2] 已归档（软删未清除）；活跃项目省略此字段 */
+  archived?: boolean;
 };
 
 /** This Year 只读统计（docs/02 §4，D15；docs/05 stats.ts） */

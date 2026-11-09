@@ -275,7 +275,9 @@ function routeScopes(r: router.Route): string[] {
     case 'review':
       return r.date ? [`year:${r.date}`] : [];
     case 'project':
-      return r.id ? [`project:${r.id}`, 'projects'] : ['projects'];
+      return r.id
+        ? [`project:${r.id}`, 'projects', 'projects:archived']
+        : ['projects', 'projects:archived'];
     case 'calendar':
       return ['calendar:marks'];
     case 'activity':

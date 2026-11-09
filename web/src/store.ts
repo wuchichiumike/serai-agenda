@@ -89,6 +89,13 @@ export function projects(): Promise<ProjectBrief[]> {
   return load('projects', () => api.get<ProjectBrief[]>('api/projects'));
 }
 
+/** [Project-redesign p2] 归档组（软删行）：GET /api/projects?archived=1 */
+export function projectsArchived(): Promise<ProjectBrief[]> {
+  return load('projects:archived', () =>
+    api.get<ProjectBrief[]>('api/projects?archived=1'),
+  );
+}
+
 export function project(id: string): Promise<Project> {
   return load(`project:${id}`, () => api.get<Project>(`api/projects/${id}`));
 }
@@ -119,6 +126,8 @@ export function patchLocal<T>(scope: string, mutate: (v: T) => void): void {
 export function invalidate(scopes: string[]): void {
   for (const s of scopes) {
     cache.delete(s);
+    // [Project-redesign p2] projects 失效连带归档组（服务端 scope 只有 'projects'）
+    if (s === 'projects') cache.delete('projects:archived');
     if (s.startsWith('day:')) {
       // 日数据变化影响周条/月格区间缓存和年历标记
       const d = s.slice(4);

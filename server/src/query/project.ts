@@ -1,12 +1,16 @@
 /**
- * 项目查询（docs/04 §3）。已软删除的项目不出现在任何读视图中（02 §3 第 5 条）。
+ * 项目查询（docs/04 §3）。活跃列表过滤软删行；
+ * [Project-redesign p2] 归档列表 = deleted_at IS NOT NULL（复用软删，无迁移）。
  */
 
 import type { DatabaseSync } from 'node:sqlite';
 import type { Project, ProjectBrief, ProjectItem } from '@serai-agenda/shared';
 import { AppError } from '../errors.js';
 
-export function listProjects(db: DatabaseSync): ProjectBrief[] {
+export function listProjects(
+  db: DatabaseSync,
+  opts: { archived: boolean } = { archived: false },
+): ProjectBrief[] {
   const rows = db
     .prepare(
       `SELECT p.id, p.title, p.priority, p.date,
@@ -14,7 +18,7 @@ export function listProjects(db: DatabaseSync): ProjectBrief[] {
               COALESCE(SUM(CASE WHEN trim(i.text) <> '' THEN 1 ELSE 0 END), 0) AS filledCount
        FROM projects p
        LEFT JOIN project_items i ON i.project_id = p.id
-       WHERE p.deleted_at IS NULL
+       WHERE p.deleted_at IS ${opts.archived ? 'NOT NULL' : 'NULL'}
        GROUP BY p.id
        ORDER BY p.position ASC`,
     )
@@ -55,7 +59,7 @@ export function getProject(db: DatabaseSync, id: string): Project {
         deleted_at: number | null;
       }
     | undefined;
-  if (!p || p.deleted_at !== null) throw new AppError('NotFound', '项目不存在');
+  if (!p) throw new AppError('NotFound', '项目不存在');
   const itemRows = db
     .prepare('SELECT grp, idx, text, done FROM project_items WHERE project_id = ?')
     .all(id) as { grp: number; idx: number; text: string; done: number }[];
@@ -81,5 +85,7 @@ export function getProject(db: DatabaseSync, id: string): Project {
     weekMask: p.week_mask,
     position: p.position,
     items,
+    // [Project-redesign p2] 归档项目可读（详情只读 + 恢复）；活跃项目不带此字段
+    ...(p.deleted_at !== null ? { archived: true } : {}),
   };
 }

@@ -180,13 +180,17 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
 
   ctx.tools.register(defineTool({
     name: 'agenda_list_projects',
-    description: '列出所有项目（标题、优先级、截止日、进度、id），按排序位置排列。',
+    description: '列出所有项目（标题、优先级、截止日、进度、id），按排序位置排列；输出尾行附「已归档 N 个」。',
     parameters: {},
     output: textOutput,
     async execute(_args, exec) {
       try {
         const data = await client.get<ProjectBrief[]>('/api/projects', exec.signal);
-        return { text: format.projects(data) };
+        // [Project-redesign p2] 归档 = 软删复用；归档计数同步进输出尾行
+        const archived = await client
+          .get<ProjectBrief[]>('/api/projects?archived=1', exec.signal)
+          .catch(() => [] as ProjectBrief[]);
+        return { text: format.projects(data, archived.length) };
       } catch (e) {
         return { text: errText(e) };
       }

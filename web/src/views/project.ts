@@ -27,10 +27,10 @@ import { WD, esc, iconRow, weekdays } from '../ui/widgets.js';
 export type ProjRow = ProjectBrief & {
   mood: number | null;
   weekMask: number;
+  archived?: boolean;
 };
 
-async function loadRows(): Promise<ProjRow[]> {
-  const list = await store.projects();
+async function decorate(list: ProjectBrief[], archived: boolean): Promise<ProjRow[]> {
   const fulls = await Promise.all(
     list.map((x) => store.project(x.id).catch(() => null)),
   );
@@ -38,16 +38,27 @@ async function loadRows(): Promise<ProjRow[]> {
     ...x,
     mood: fulls[i]?.mood ?? null,
     weekMask: fulls[i]?.weekMask ?? 0,
+    ...(archived ? { archived: true } : {}),
   }));
 }
 
-export type GroupKey = 'overdue' | 'week' | 'later' | 'nodate';
+async function loadRows(): Promise<ProjRow[]> {
+  return decorate(await store.projects(), false);
+}
+
+/** 已归档行（[Project-redesign p2]）：归档 = 软删复用，接口带 archived=1 */
+async function loadArchived(): Promise<ProjRow[]> {
+  return decorate(await store.projectsArchived(), true);
+}
+
+export type GroupKey = 'overdue' | 'week' | 'later' | 'nodate' | 'archived';
 
 const GROUP_META: { key: GroupKey; labelKey: TKey; defaultOpen: boolean }[] = [
   { key: 'overdue', labelKey: 'project.groupOverdue', defaultOpen: true },
   { key: 'week', labelKey: 'project.groupThisWeek', defaultOpen: true },
   { key: 'later', labelKey: 'project.groupLater', defaultOpen: false },
   { key: 'nodate', labelKey: 'project.groupNoDate', defaultOpen: false },
+  { key: 'archived', labelKey: 'project.groupArchived', defaultOpen: false },
 ];
 
 /** 今天所在周的周日（周日为一周结束） */
@@ -62,9 +73,9 @@ export function weekSundayOf(today: string): string {
 export function groupProjects(
   rows: ProjRow[],
   today: string,
-): Record<GroupKey, ProjRow[]> {
+): Record<Exclude<GroupKey, 'archived'>, ProjRow[]> {
   const sun = weekSundayOf(today);
-  const out: Record<GroupKey, ProjRow[]> = {
+  const out: Record<Exclude<GroupKey, 'archived'>, ProjRow[]> = {
     overdue: [],
     week: [],
     later: [],
@@ -98,7 +109,7 @@ const moodMini = (mood: number | null): string =>
     ? `<span class="prow-mood">${MOODS[mood]}</span>`
     : '';
 
-function rowHtml(r: ProjRow, activeId: string | null): string {
+function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
   const recur =
     r.weekMask !== 0
       ? `<span class="prow-recur" title="${t('project.week')}">↻</span>`
@@ -109,7 +120,12 @@ function rowHtml(r: ProjRow, activeId: string | null): string {
   if (mood) parts.push(mood);
   parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
   const subHtml = parts.join('<span class="prow-sep">·</span>');
-  return `<div class="prow-wrap" data-id="${r.id}"><button class="prow ${activeId === r.id ? 'active' : ''}" data-act="pick-project" data-id="${r.id}">
+  // [Project-redesign p2] 移动列表行左滑露出「归档」（左滑手势在 wireMobileView 接线）
+  const act =
+    mobile && !r.archived
+      ? `<button class="prow-act" data-act="archive-project" data-id="${r.id}">${t('project.archive')}</button>`
+      : '';
+  return `<div class="prow-wrap" data-id="${r.id}">${act}<button class="prow ${activeId === r.id ? 'active' : ''}" data-act="pick-project" data-id="${r.id}">
     <span class="prow-main">
       <span class="prow-title">${recur}${esc(r.title || t('project.untitled'))}</span>
       <span class="prow-sub">${subHtml}</span>
@@ -118,13 +134,22 @@ function rowHtml(r: ProjRow, activeId: string | null): string {
   </button></div>`;
 }
 
-function listPanel(rows: ProjRow[], activeId: string | null): string {
+function listPanel(
+  rows: ProjRow[],
+  activeId: string | null,
+  opts: { mobile: boolean; archived?: ProjRow[] } = { mobile: false },
+): string {
+  const archived = opts.archived ?? [];
   const today = store.me()?.today ?? '';
   const filtered =
     projUi.filter === 'all'
       ? rows
       : rows.filter((r) => r.priority === projUi.filter);
   const groups = groupProjects(filtered, today);
+  const archFiltered =
+    projUi.filter === 'all'
+      ? archived
+      : archived.filter((r) => r.priority === projUi.filter);
   const seg = (v: 'all' | 'A' | 'B' | 'C', label: string): string =>
     `<button class="${projUi.filter === v ? 'on' : ''}" data-act="proj-filter" data-v="${v}">${label}</button>`;
   const bar = `<div class="plist-bar">
@@ -139,18 +164,18 @@ function listPanel(rows: ProjRow[], activeId: string | null): string {
       </div>`
     : '';
   const body = GROUP_META.map((meta) => {
-    const list = groups[meta.key];
+    const list = meta.key === 'archived' ? archFiltered : groups[meta.key];
     if (list.length === 0) return '';
     const collapsed = isGroupCollapsed(meta.key, meta.defaultOpen);
     return `<section class="plist-group">
       <button class="plist-ghead" data-act="proj-group" data-g="${meta.key}" data-def="${meta.defaultOpen ? 1 : 0}">
         <span>${t(meta.labelKey)}</span><span class="plist-cnt">${list.length}</span><span class="pd-chev ${collapsed ? '' : 'up'}">⌄</span>
       </button>
-      ${collapsed ? '' : `<div class="plist-gbody">${list.map((r) => rowHtml(r, activeId)).join('')}</div>`}
+      ${collapsed ? '' : `<div class="plist-gbody">${list.map((r) => rowHtml(r, activeId, opts.mobile)).join('')}</div>`}
     </section>`;
   }).join('');
   const empty =
-    filtered.length === 0
+    filtered.length === 0 && archFiltered.length === 0
       ? `<div class="plist-empty muted">${t('project.empty')}</div>`
       : '';
   return `${bar}${newBox}${body}${empty}`;
@@ -162,11 +187,13 @@ function itemRow(
   i: number,
   id: string,
   scope: string,
+  readonly: boolean,
 ): string {
   const filled = it.text.trim() !== '';
   const moveKey = `${gi}-${i}`;
-  const acts =
-    projUi.movePick === moveKey
+  const acts = readonly
+    ? ''
+    : projUi.movePick === moveKey
       ? `<span class="pd-movepop">${[0, 1, 2]
           .filter((x) => x !== gi)
           .map(
@@ -191,6 +218,7 @@ function itemRow(
 
 function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const id = p.id;
+  const archived = p.archived === true; // [Project-redesign p2] 只读 + 恢复
   const scope = `project:${id}`;
   const b = (path: string): string => `project:${id}:${path}`;
   const week = WD.map((_, i) => ((p.weekMask >> i) & 1) === 1);
@@ -203,9 +231,12 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const menu = projUi.menuOpen
     ? `<div class="pd-scrim" data-act="pd-menu"></div>
       <div class="pd-menu">
-        <button disabled title="${t('project.soon')}">${t('project.archiveDone')}</button>
-        <button class="pd-menu-del" data-act="del-project" data-id="${id}">${t('project.del')}</button>
+        <button data-act="archive-project" data-id="${id}" ${archived ? 'disabled' : ''}>${t('project.archiveDone')}</button>
+        ${archived ? '' : `<button class="pd-menu-del" data-act="del-project" data-id="${id}">${t('project.del')}</button>`}
       </div>`
+    : '';
+  const banner = archived
+    ? `<div class="pd-banner"><span>${t('project.archivedBanner')}</span><button class="pd-restore" data-act="restore-project" data-id="${id}">${t('project.restore')}</button></div>`
     : '';
   const prioPop = `<span class="pd-priopop ${projUi.prioPick ? 'open' : ''}">${['A', 'B', 'C']
     .map(
@@ -235,7 +266,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
         <button class="pd-group-head" data-act="pd-group" data-id="${id}" data-g="${gi}" data-filled="${gf}">
           <span>${t('project.groupN', { n: gi + 1 })}</span><span class="pd-group-cnt">${gf}/5</span><span class="pd-chev ${open ? 'up' : ''}">⌄</span>
         </button>
-        ${open ? g.map((it, i) => itemRow(it, gi, i, id, scope)).join('') : ''}
+        ${open ? g.map((it, i) => itemRow(it, gi, i, id, scope, archived)).join('') : ''}
       </div>`;
     })
     .join('');
@@ -243,7 +274,8 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const summary = projUi.summaryOpen
     ? `<textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}" placeholder="${t('project.summaryPh')}">${esc(p.summary)}</textarea>`
     : `<button class="pd-sum-prev ${firstLine ? '' : 'empty'}" data-act="pd-summary">${esc(firstLine) || t('project.summaryPh')}</button>`;
-  return `<div class="pd">
+  return `<div class="pd ${archived ? 'pd-readonly' : ''}">
+    ${banner}
     <div class="pd-head">
       <div class="pd-row1">
         ${opts.mobile ? `<button class="pd-back" data-act="proj-back" aria-label="${t('project.back')}">‹</button>` : ''}
@@ -273,12 +305,13 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
       <span class="pd-week-lbl">${t('project.week')} <span class="muted">${t('project.weekHint')}</span></span>
       ${weekdays(week, b('week'), scope, p.weekMask, todayIdx)}
     </div>
-    ${opts.mobile ? `<button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>` : ''}
+    ${opts.mobile && !archived ? `<button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>` : ''}
   </div>`;
 }
 
 /** 15/15 全部完成 → toast 引导写小结（每项目最多提示一次，localStorage 记） */
 function checkAllDone(p: Project): void {
+  if (p.archived) return;
   const done = p.items.flat().filter((x) => x.done).length;
   if (done !== 15) return;
   if (!summaryToastOnce(p.id)) return;
@@ -306,7 +339,10 @@ async function detailHtml(id: string, mobile: boolean): Promise<string> {
 export async function render(route: Route): Promise<string> {
   const rows = await loadRows();
   const id = route.id ?? rows[0]?.id ?? null;
-  const list = `<aside class="plist">${listPanel(rows, id)}</aside>`;
+  const list = `<aside class="plist">${listPanel(rows, id, {
+    mobile: false,
+    archived: await loadArchived(),
+  })}</aside>`;
   const main = id
     ? await detailHtml(id, false)
     : `<div class="sheet muted">${t('project.empty')}</div>`;
@@ -316,6 +352,10 @@ export async function render(route: Route): Promise<string> {
 /** 手机版：#/project = 列表页；#/project/<id> = 详情页（全宽单页纸） */
 export async function renderMobile(route: Route): Promise<string> {
   const rows = await loadRows();
-  if (!route.id) return `<div class="plist">${listPanel(rows, null)}</div>`;
+  if (!route.id)
+    return `<div class="plist">${listPanel(rows, null, {
+      mobile: true,
+      archived: await loadArchived(),
+    })}</div>`;
   return detailHtml(route.id, true);
 }

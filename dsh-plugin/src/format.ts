@@ -147,11 +147,14 @@ export function year(v: YearView): string {
   return lines.join('\n');
 }
 
-export function projects(list: ProjectBrief[]): string {
-  if (list.length === 0) return '（没有项目）';
-  return list
-    .map((p) => `- [${p.priority}] ${p.title || '（未命名）'}${p.date ? ` 截止 ${p.date}` : ''} 进度 ${p.doneCount}/${p.filledCount} id=${p.id}`)
-    .join('\n');
+export function projects(list: ProjectBrief[], archivedCount = 0): string {
+  const tail = archivedCount > 0 ? `\n已归档 ${archivedCount} 个` : '';
+  if (list.length === 0) return `（没有项目）${tail}`;
+  return (
+    list
+      .map((p) => `- [${p.priority}] ${p.title || '（未命名）'}${p.date ? ` 截止 ${p.date}` : ''} 进度 ${p.doneCount}/${p.filledCount} id=${p.id}`)
+      .join('\n') + tail
+  );
 }
 
 const GRP_CN = ['任务分解', '进展记录', '备注'];

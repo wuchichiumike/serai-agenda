@@ -293,6 +293,12 @@ export const ProjectDeleteSchema = z.object({
   id: Uuid,
 });
 
+/** [Project-redesign p2] 归档 = 软删；恢复 = 清 deleted_at（docs/PROJECT-REDESIGN §工程边界） */
+export const ProjectUnarchiveSchema = z.object({
+  op: z.literal('project.unarchive'),
+  id: Uuid,
+});
+
 export const ProjectItemSchema = z
   .object({
     op: z.literal('project.item'),
@@ -333,6 +339,7 @@ export const OpSchema = z.discriminatedUnion('op', [
   ProjectCreateSchema,
   ProjectPatchSchema,
   ProjectDeleteSchema,
+  ProjectUnarchiveSchema,
   ProjectItemSchema,
 ]);
 

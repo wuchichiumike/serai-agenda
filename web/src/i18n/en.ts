@@ -225,6 +225,11 @@ export const en: Catalog<typeof zh> = {
   'project.menu': 'More',
   'project.soon': 'Coming soon',
   'project.archiveDone': 'Complete & archive',
+  'project.groupArchived': 'Archived',
+  'project.archive': 'Archive',
+  'project.archivedBanner': 'Archived',
+  'project.restore': 'Restore',
+  'toast.projectArchived': 'Project archived',
 
   /* —— 三年年历 —— */
   'calendar.monthLabel': '{m}',

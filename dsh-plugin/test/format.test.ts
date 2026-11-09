@@ -8,6 +8,7 @@ import type {
   DayBrief,
   DayView,
   OpPreview,
+  ProjectBrief,
   YearView,
 } from '@serai-agenda/shared';
 import * as format from '../src/format.js';
@@ -67,6 +68,22 @@ describe('format.changes', () => {
     expect(text).toContain('id=a');
     expect(text).toContain('[web]');
     expect(text).toContain('[undo]');
+  });
+});
+
+describe('format.projects · 归档尾行（[Project-redesign p2]）', () => {
+  const p: ProjectBrief = {
+    id: '3f2504e0-4f89-41d3-9a0c-42495f2b8a77',
+    title: '论文投稿',
+    priority: 'A',
+    date: '2026-12-01',
+    doneCount: 2,
+    filledCount: 5,
+  };
+  it('默认不带尾行；传计数则尾行「已归档 N 个」', () => {
+    expect(format.projects([p])).not.toContain('已归档');
+    expect(format.projects([p], 3)).toMatch(/已归档 3 个$/);
+    expect(format.projects([], 1)).toBe('（没有项目）\n已归档 1 个');
   });
 });
 

@@ -68,7 +68,11 @@ export function registerReadRoutes(app: FastifyInstance, ctx: AppCtx): void {
     return getYearView(ctx.db, n);
   });
 
-  app.get('/api/projects', auth, () => listProjects(ctx.db));
+  app.get('/api/projects', auth, (req: FastifyRequest) => {
+    // [Project-redesign p2] ?archived=1 → 归档组（软删行）；缺省 = 活跃列表
+    const q = req.query as { archived?: string };
+    return listProjects(ctx.db, { archived: q.archived === '1' });
+  });
 
   app.get('/api/projects/:id', auth, (req: FastifyRequest) => {
     const { id } = req.params as { id: string };

@@ -35,6 +35,7 @@ export const handlers: { [K in Op['op']]: OpHandler<Extract<Op, { op: K }>> } = 
   'project.create': project.projectCreate,
   'project.patch': project.projectPatch,
   'project.delete': project.projectDelete,
+  'project.unarchive': project.projectUnarchive,
   'project.item': project.projectItem,
 };
 

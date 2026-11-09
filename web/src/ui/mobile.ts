@@ -124,6 +124,71 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
 
   /* 左右滑动切换 日/月/年（编辑中、横向滚动区内不触发；原型 touchstart/touchend） */
   let sw: { x: number; y: number; t: number } | null = null;
+
+  /* [Project-redesign p2] 行左滑：列表行露出「归档」、详情行露出「移组/删除」 */
+  let rowSw: { x: number; y: number; el: HTMLElement; dx: number } | null = null;
+  viewEl.addEventListener(
+    'touchstart',
+    (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>(
+        '.prow-wrap .prow, .pd-rowwrap .bullet',
+      );
+      if (e.touches.length !== 1 || !row) {
+        rowSw = null;
+        return;
+      }
+      const p = e.touches[0];
+      if (!p) return;
+      rowSw = { x: p.clientX, y: p.clientY, el: row, dx: 0 };
+    },
+    { passive: true },
+  );
+  viewEl.addEventListener(
+    'touchmove',
+    (e) => {
+      const s = rowSw;
+      const p = e.touches[0];
+      if (!s || !p) return;
+      const dx = p.clientX - s.x;
+      const dy = p.clientY - s.y;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        rowSw = null;
+        s.el.style.transform = '';
+        return;
+      }
+      s.dx = dx;
+      if (dx < -6) s.el.style.transform = `translateX(${Math.max(dx, -124)}px)`;
+    },
+    { passive: true },
+  );
+  const endRowSwipe = (): void => {
+    const s = rowSw;
+    rowSw = null;
+    if (!s) return;
+    s.el.style.transform = '';
+    if (s.dx < -56) {
+      viewEl
+        .querySelectorAll('.prow.swiped, .bullet.swiped')
+        .forEach((n) => n.classList.remove('swiped'));
+      s.el.classList.add('swiped');
+    } else s.el.classList.remove('swiped');
+  };
+  viewEl.addEventListener('touchend', endRowSwipe);
+  viewEl.addEventListener('touchcancel', endRowSwipe);
+  // 滑动打开状态下点行：先收起，不触发导航
+  viewEl.addEventListener(
+    'click',
+    (e) => {
+      const open = viewEl.querySelector<HTMLElement>('.prow.swiped, .bullet.swiped');
+      if (!open) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-act="archive-project"], [data-act="move-item"], [data-act="del-pitem"], [data-act="move-to"], [data-act="move-cancel"]'))
+        return;
+      e.stopPropagation();
+      open.classList.remove('swiped');
+    },
+    true,
+  );
   viewEl.addEventListener(
     'touchstart',
     (e) => {

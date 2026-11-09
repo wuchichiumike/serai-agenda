@@ -813,6 +813,53 @@ async function delProject(id: string): Promise<void> {
 }
 
 /**
+ * [Project-redesign p2] 归档 = project.delete 软删（进「已归档」组），
+ * 4 秒可撤销 toast；与删除共用现成 undo 链。
+ */
+async function archiveProject(id: string): Promise<void> {
+  if (!id) return;
+  projUi.menuOpen = false;
+  try {
+    await sync.flush();
+    const res = await api.post<ApplyOpsResponse>('api/ops', {
+      ops: [{ op: 'project.delete', id }],
+    });
+    store.invalidate([...res.scopes, 'projects:archived']);
+    if (res.changeId) {
+      const cid = res.changeId;
+      toast(t('toast.projectArchived'), {
+        label: t('toast.undo'),
+        onClick: () => void undoChange(cid),
+      });
+    } else {
+      toast(t('toast.projectArchived'));
+    }
+    const r = router.currentRoute();
+    if (r.view === 'project' && r.id === id) {
+      const list = await store.projects();
+      router.go(list[0] ? { view: 'project', id: list[0].id } : { view: 'project' });
+    } else {
+      rerender();
+    }
+  } catch (e) {
+    toast(errMsg(e));
+  }
+}
+
+/** [Project-redesign p2] 恢复 = project.unarchive（清 deleted_at），落盘后重取详情 */
+async function restoreProject(id: string): Promise<void> {
+  if (!id) return;
+  try {
+    sync.enqueue({ op: 'project.unarchive', id }, { debounceMs: 0, scope: `project:${id}` });
+    await sync.flush();
+    store.invalidate(['projects', 'projects:archived', `project:${id}`]);
+    rerender();
+  } catch (e) {
+    toast(errMsg(e));
+  }
+}
+
+/**
  * 事件委托：input / change / click（docs/06 §4，替代 prototype 的 view 监听器）
  */
 export function wire(root: HTMLElement): void {
@@ -1214,6 +1261,12 @@ export function wire(root: HTMLElement): void {
       }
       case 'del-project':
         void delProject(el.dataset.id ?? router.currentRoute().id ?? '');
+        return;
+      case 'archive-project':
+        void archiveProject(el.dataset.id ?? router.currentRoute().id ?? '');
+        return;
+      case 'restore-project':
+        void restoreProject(el.dataset.id ?? '');
         return;
       case 'cycle-prio': {
         if (lpFired) {

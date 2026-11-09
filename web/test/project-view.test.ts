@@ -42,13 +42,21 @@ const LIST: ProjectBrief[] = [
   brief('p4', '学吉他', 'A', null), // 无期限
 ];
 
+const ARCHIVED: ProjectBrief[] = [brief('p9', '旧项目', 'B', '2026-10-01')];
+
 vi.mock('../src/store.js', () => ({
   me: () => ({ today: '2026-11-09', tz: 'Asia/Shanghai' }),
   projects: async () => LIST,
+  projectsArchived: async () => ARCHIVED,
   project: async (id: string) => {
-    const b = LIST.find((x) => x.id === id);
+    const b = [...LIST, ...ARCHIVED].find((x) => x.id === id);
     if (!b) throw new Error('NotFound');
-    return full(id, { title: b.title, priority: b.priority, date: b.date });
+    return full(id, {
+      title: b.title,
+      priority: b.priority,
+      date: b.date,
+      ...(id === 'p9' ? { archived: true } : {}),
+    });
   },
   peek: () => undefined,
   patchLocal: () => {},
@@ -66,6 +74,7 @@ import {
   ringSvg,
   weekSundayOf,
 } from '../src/views/project.js';
+
 import { projUi } from '../src/ui/projstate.js';
 
 /* 本环境 happy-dom 的 localStorage 无方法：注入内存实现（projstate 全部懒调用） */
@@ -185,6 +194,32 @@ describe('桌面 render（左列表 + 右单页纸）', () => {
     expect(html).toContain('class="pd-group-head"');
     // 组 2/3 全空默认折叠 → 无对应行
     expect(html).not.toContain('data-row="1-0"');
+  });
+});
+
+describe('归档组（[Project-redesign p2]）', () => {
+  it('列表末尾「已归档」组默认折叠，展开可见归档行', async () => {
+    const html = await render({ view: 'project' });
+    expect(html).toContain('>已归档<');
+    expect(html).toContain('data-g="archived"');
+    expect(html).not.toContain('data-id="p9"');
+    localStorage.setItem('sa.projGroups', JSON.stringify({ archived: true }));
+    const open = await render({ view: 'project' });
+    expect(open).toContain('data-id="p9"');
+  });
+  it('归档详情：只读横幅 + 恢复按钮，无删除入口', async () => {
+    const html = await render({ view: 'project', id: 'p9' });
+    expect(html).toContain('pd-readonly');
+    expect(html).toContain('pd-banner');
+    expect(html).toContain('data-act="restore-project"');
+    expect(html).not.toContain('data-act="del-project"');
+  });
+  it('移动列表行带左滑「归档」动作；归档组行不带', async () => {
+    localStorage.setItem('sa.projGroups', JSON.stringify({ archived: true }));
+    const html = await renderMobile({ view: 'project' });
+    expect(html).toContain('data-act="archive-project"');
+    const archRow = html.slice(html.indexOf('data-id="p9"'));
+    expect(archRow.slice(0, 400)).not.toContain('data-act="archive-project"');
   });
 });
 

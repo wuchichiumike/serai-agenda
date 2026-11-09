@@ -226,6 +226,11 @@ export const zh = {
   'project.menu': '更多',
   'project.soon': '即将上线',
   'project.archiveDone': '完结归档',
+  'project.groupArchived': '已归档',
+  'project.archive': '归档',
+  'project.archivedBanner': '已归档',
+  'project.restore': '恢复',
+  'toast.projectArchived': '已归档项目',
 
   /* —— 三年年历 —— */
   'calendar.monthLabel': '{m}月',

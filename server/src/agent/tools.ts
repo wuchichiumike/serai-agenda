@@ -153,7 +153,7 @@ export function toolSpecs(): ToolSpec[] {
       type: 'function',
       function: {
         name: 'list_projects',
-        description: '列出全部项目（不含条目详情）。',
+        description: '列出全部项目（不含条目详情），输出尾行附「已归档 N 个」。',
         parameters: { type: 'object', properties: {} },
       },
     },
@@ -321,7 +321,10 @@ export async function runTool(
       case 'list_projects': {
         const a = Empty.safeParse(raw);
         if (!a.success) return { content: errContent(a.error) };
-        return ok(listProjects(ctx.db));
+        // [Project-redesign p2] 输出尾行报归档数（归档 = 软删复用，见 docs/PROJECT-REDESIGN）
+        const active = listProjects(ctx.db);
+        const n = listProjects(ctx.db, { archived: true }).length;
+        return { content: `${JSON.stringify(active)}\n已归档 ${n} 个` };
       }
       case 'get_project': {
         const a = GetProjectArgs.safeParse(raw);

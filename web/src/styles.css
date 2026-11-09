@@ -760,3 +760,13 @@ body.embed .logout-btn { display: none; }
   .pd-rowwrap.flash { animation: pdFlash 1.3s ease; }
   @keyframes pdFlash { 0%, 60% { background: var(--accent-soft); } 100% { background: none; } }
 }
+
+/* ══ [Project-redesign p2] 归档语义样式 ══ */
+.pd-banner { display: flex; align-items: center; gap: 10px; background: var(--warm-soft); color: #9a4434; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.pd-banner .pd-restore { margin-left: auto; border: 1px solid #9a4434; background: var(--card); color: #9a4434; border-radius: 8px; padding: 4px 12px; font-size: 13px; }
+.pd-readonly input, .pd-readonly textarea, .pd-readonly .icon-row, .pd-readonly .prio, .pd-readonly .pd-menu-btn { pointer-events: none; opacity: .72; }
+@media (max-width: 768px) {
+  .prow-act { position: absolute; top: 0; bottom: 0; right: 0; width: 84px; border: 0; border-radius: 0 14px 14px 0; background: var(--warm-soft); color: #9a4434; font-size: 14px; }
+  .pd-banner { padding: 10px 12px; font-size: 14px; }
+  .pd-banner .pd-restore { min-height: 34px; padding: 6px 16px; }
+}

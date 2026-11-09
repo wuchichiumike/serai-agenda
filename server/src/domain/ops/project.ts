@@ -107,6 +107,30 @@ export const projectDelete: OpHandler<OpOf<'project.delete'>> = {
   },
 };
 
+/**
+ * [Project-redesign p2] 恢复归档项目（清 deleted_at）。
+ * 行不存在：NotFound；未删除：不写（快照指纹去重 → 自动 noop）。
+ */
+export const projectUnarchive: OpHandler<OpOf<'project.unarchive'>> = {
+  touches: (op) => [keyOf('projects', [op.id])],
+  apply: (op, db, now) => {
+    const row = readRow(db, keyOf('projects', [op.id]));
+    if (!row) throw new AppError('NotFound', '项目不存在');
+    if (row['deleted_at'] === null) return;
+    db.prepare('UPDATE projects SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(
+      now,
+      op.id,
+    );
+  },
+  preview: (op, db) => {
+    const cur = readRow(db, keyOf('projects', [op.id]));
+    return {
+      kind: 'mod',
+      label: `恢复项目《${projectTitle(cur)}》`,
+    };
+  },
+};
+
 export const projectItem: OpHandler<OpOf<'project.item'>> = {
   touches: (op) => [keyOf('project_items', [op.projectId, op.grp, op.idx])],
   apply: (op, db, now) => {
