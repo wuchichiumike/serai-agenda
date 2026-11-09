@@ -39,6 +39,11 @@ export const LANGS: readonly { code: Lang; label: string }[] = [
 
 const LANG_CODES = new Set<string>(LANGS.map((l) => l.code));
 
+/** 字符串是否为已注册语言码（事件委托等入口的运行时校验，加语言零改动） */
+export function isLang(s: string): s is Lang {
+  return LANG_CODES.has(s);
+}
+
 function readLang(): Lang {
   try {
     const v = localStorage.getItem(LANG_KEY);

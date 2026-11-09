@@ -69,4 +69,19 @@ describe('data-act="set-lang" → setLang', () => {
     expect(t('day.timeline')).toBe('Timeline');
     off();
   });
+
+  it('二期新语言码（ja/zhtw/ko/es/fr）同样生效；未注册码忽略', () => {
+    document.body.innerHTML =
+      '<div id="root">' +
+      '<button data-act="set-lang" data-lang="ja">日本語</button>' +
+      '<button data-act="set-lang" data-lang="de">Deutsch</button>' +
+      '</div>';
+    const root = document.getElementById('root')!;
+    wire(root);
+    root.querySelector<HTMLElement>('[data-lang="ja"]')!.click();
+    expect(getLang()).toBe('ja'); // 回归：一期硬编码 zh|en 白名单曾吞掉新语言
+    expect(t('day.timeline')).toBe('タイムライン');
+    root.querySelector<HTMLElement>('[data-lang="de"]')!.click();
+    expect(getLang()).toBe('ja'); // 未注册语言不改变状态
+  });
 });
