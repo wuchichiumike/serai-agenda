@@ -789,9 +789,6 @@ body.embed .logout-btn { display: none; }
 .pgrp-title:hover, .pgrp-title:focus { border-bottom-color: var(--line); color: var(--ink-2); }
 .pgrp-title::placeholder { color: var(--ink-3); opacity: .7; }
 .pgrp-cnt { font-size: 12px; color: var(--ink-3); flex: none; }
-.pd-ghostrow .bullet { opacity: .55; }
-.pt-dot.ghost { cursor: default; }
-.pd-ghostrow .bullet input { border-bottom-color: transparent; }
 .pgrp-add { border: 0; background: none; color: var(--ink-3); font-size: 12px; padding: 4px 2px; text-align: left; }
 .pgrp-add:hover { color: var(--accent); }
 .pgrp-addgroup { display: block; width: 100%; margin-top: 8px; border: 1px dashed var(--line); background: none; border-radius: 10px; color: var(--ink-3); font-size: 13px; padding: 8px 0; }

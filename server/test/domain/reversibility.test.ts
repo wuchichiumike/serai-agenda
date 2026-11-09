@@ -29,7 +29,7 @@ const DATES = [
   '2026-12-01',
 ];
 const MONTHS = ['2026-11', '2026-12'];
-/** [Project-v3] 种子项目显式 id（create 无预插条目行，需先 item.add 播种） */
+/** [Project-v4] 种子项目显式 id（create 预插 3 组 × 3 空行，直接供 project.item / item.remove 命中） */
 const SEED_PID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
 const pick = <T>(r: () => number, arr: T[]): T => arr[Math.floor(r() * arr.length)]!;
@@ -130,21 +130,21 @@ function genOp(r: () => number, w: World): Op {
       {
         op: 'project.item',
         projectId: id,
-        grp: 0,
-        idx: int(r, 0, 1),
+        grp: int(r, 0, 2),
+        idx: int(r, 0, 2),
         text: txt(),
       },
       {
         op: 'project.item',
         projectId: id,
-        grp: 0,
-        idx: int(r, 0, 1),
+        grp: int(r, 0, 2),
+        idx: int(r, 0, 2),
         done: true,
       },
-      // [Project-v2 p1] 组模型新 Op 进随机池；[Project-v3] create 只插 3 组 0 条目，
-      // 种子项目由 seeded() 预 add 两行（grp0 idx0/1）供 project.item / item.remove 命中
+      // [Project-v2 p1] 组模型新 Op 进随机池；[Project-v4] create 预插 3×3 实项，
+      // 种子项目组 0..2 各有 idx 0..2 真实行供 project.item / item.remove 命中
       { op: 'project.item.add', projectId: id, grp: int(r, 0, 3), text: txt(), done: r() > 0.5 },
-      { op: 'project.item.remove', projectId: id, grp: 0, idx: int(r, 0, 1) },
+      { op: 'project.item.remove', projectId: id, grp: int(r, 0, 3), idx: int(r, 0, 4) },
       { op: 'project.group.add', projectId: id },
       { op: 'project.group', projectId: id, grp: int(r, 0, 4), title: `组${w.n}` },
       { op: 'project.delete', id },
@@ -235,12 +235,8 @@ function seeded(): { t: TestCtx; w: World } {
     ],
     [{ op: 'reading.add', year: 2026, title: '沙丘', author: '赫伯特', rate: 5 }],
     [{ op: 'movie.add', year: 2026, title: '沙丘2', rate: 4 }],
-    // [Project-v3] create 只插 3 组 0 条目：显式 id 进世界 + 预 add 两行种子
+    // [Project-v4] create 预插 3 组 × 3 条：显式 id 进世界即可（无需预 add）
     [{ op: 'project.create', id: SEED_PID, title: '论文投稿', priority: 'A', date: '2026-11-20' }],
-    [
-      { op: 'project.item.add', projectId: SEED_PID, grp: 0, text: '种子条目1' },
-      { op: 'project.item.add', projectId: SEED_PID, grp: 0, text: '种子条目2' },
-    ],
   ] as Op[][]) {
     applyOps(t.ctx, ops, meta());
     for (const op of ops) {

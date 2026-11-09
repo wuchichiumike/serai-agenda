@@ -913,37 +913,6 @@ async function restoreProject(id: string): Promise<void> {
 /**
  * 事件委托：input / change / click（docs/06 §4，替代 prototype 的 view 监听器）
  */
-/**
- * [Project-v2 p2] 项目组占位行首次输入/勾选 → project.item.add（带该值），
- * 乐观更新后把整行控件的 data-bind 重写为真实坐标并清 data-ghost，
- * 之后按普通行处理（与 ghost.ts 的清单占位行语义一致）。
- */
-function addGhostPitem(el: HTMLInputElement, field: string, value: unknown): void {
-  const id = el.dataset.ctx ?? '';
-  const grp = Number(el.dataset.g);
-  if (!id || !Number.isInteger(grp) || grp < 0) return;
-  const scope = `project:${id}`;
-  const op: Op =
-    field === 'done'
-      ? { op: 'project.item.add', projectId: id, grp, done: true }
-      : { op: 'project.item.add', projectId: id, grp, text: str(value) };
-  consumeGhost(el.dataset.gkey ?? '', Number(el.dataset.gslot ?? -1));
-  sync.enqueue(op, { debounceMs: field === 'done' ? 0 : 400, scope });
-  applyLocal({ op, scope });
-  // 刚 push 的本地行 = 组内最大 idx；重写整行坐标
-  const g = store.peek<Project>(scope)?.groups.find((x) => x.grp === grp);
-  const idx = g && g.items.length > 0 ? Math.max(...g.items.map((x) => x.idx)) : 0;
-  el.closest('.bullet')
-    ?.querySelectorAll<HTMLElement>('[data-ghost]')
-    .forEach((n) => {
-      delete n.dataset.ghost;
-      const f = (n.dataset.bind ?? '').split(':').pop();
-      n.dataset.bind = `pitem:${id}:${grp}:${idx}:${f}`;
-    });
-  // 进度带/组计数是渲染期派生：防抖落库后补一次重渲染（焦点保持由 store 渲染层负责）
-  setTimeout(() => rerender(), field === 'done' ? 150 : 650);
-}
-
 export function wire(root: HTMLElement): void {
   if (root.dataset.wired === '1') return;
   root.dataset.wired = '1';
@@ -994,10 +963,8 @@ export function wire(root: HTMLElement): void {
     const bind = el.dataset.bind;
     if (!bind) return;
     const value = el.value;
-    if (el.dataset.ghost === '1' && el.dataset.tpl === 'pitem' && el instanceof HTMLInputElement) {
-      addGhostPitem(el, fieldOf(bind), value);
-      return;
-    }
+    // [Project-v4] 项目组 ghost 虚行已移除（create 预插真实空行）；
+    // data-ghost 分支只剩清单占位行（todo/list/reading/movie）共用机制
     if (el.dataset.ghost === '1') {
       // 占位行第一次输入：先发 *.add（带这个 id 和当前值），之后按普通行处理
       const r = addOp(
@@ -1030,10 +997,6 @@ export function wire(root: HTMLElement): void {
     if (!(el instanceof HTMLInputElement) || el.type !== 'checkbox') return;
     const bind = el.dataset.bind;
     if (!bind) return;
-    if (el.dataset.ghost === '1' && el.dataset.tpl === 'pitem') {
-      addGhostPitem(el, 'done', true);
-      return;
-    }
     if (el.dataset.ghost === '1') {
       const r = addOp(
         el.dataset.tpl ?? '',

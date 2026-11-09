@@ -80,7 +80,7 @@ describe('读取路由（docs/04 §3）', () => {
       payload: {
         ops: [
           { op: 'project.create', id: pid, title: '写论文', date: '2026-11-09' },
-          { op: 'project.item.add', projectId: pid, grp: 0, text: '引言' },
+          { op: 'project.item', projectId: pid, grp: 0, idx: 0, text: '引言' },
           { op: 'slot.set', date: '2026-11-09', hour: 9, text: '写论文提纲' },
         ],
       },

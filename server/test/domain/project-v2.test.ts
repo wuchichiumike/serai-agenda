@@ -1,9 +1,11 @@
 /**
  * [Project-v2 p1] 组模型放开 + 真删除：
- * 迁移 006 回填 / project.create 3 组 0 条目（[Project-v3] 去预插）/ group.add /
+ * 迁移 006 回填 / project.create 3×3+3 组（[Project-v4] 恢复 v2 预插）/ group.add /
  * group 标题 / item.add 空洞语义 / item.remove / hardDelete 全链路（含 15 行老数据整案还原）/
  * getProject groups 视图 / summarize 文案 / scopes。
- * [Project-v3] 迁移 007：清历史 create 预插的空行（有文/有勾行保留、幂等）。
+ * [Project-v3] 迁移 007：清历史 create 预插的空行（有文/有勾行保留、幂等）——保留在链里。
+ * [Project-v4] 迁移 008：每组补齐 idx 0/1/2 空条目行（有文行不动、幂等）；
+ * 007 清 → 008 补，净效果 = 每组恰好 3 行。
  */
 
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -24,8 +26,8 @@ function create(t: ReturnType<typeof makeCtx>, title = '论文投稿'): string {
   return Object.values(r.created)[0]!;
 }
 
-describe('project.create（[Project-v3] 3 组 × 0 条）', () => {
-  it('新项目恰好 3 个组行 + 0 个条目行（空行由 ghost 首次输入 item.add 产生）', () => {
+describe('project.create（[Project-v4] 3 组 × 3 条）', () => {
+  it('新项目恰好 3 个组行 + 9 个条目行（空行是真实数据行，ghost 虚行已移除）', () => {
     const t = makeCtx();
     const id = create(t);
     expect(
@@ -33,10 +35,11 @@ describe('project.create（[Project-v3] 3 组 × 0 条）', () => {
     ).toBe(3);
     expect(
       (db(t).prepare('SELECT COUNT(*) AS n FROM project_items WHERE project_id = ?').get(id) as { n: number }).n,
-    ).toBe(0);
+    ).toBe(9);
     const p = getProject(t.db, id);
     expect(p.groups.map((g) => g.grp)).toEqual([0, 1, 2]);
-    expect(p.groups[0]!.items).toEqual([]);
+    expect(p.groups[0]!.items.map((i) => i.idx)).toEqual([0, 1, 2]);
+    expect(p.groups[0]!.items.every((i) => i.text === '' && i.done === false)).toBe(true);
   });
 });
 function db(t: { db: DatabaseSync }): DatabaseSync {
@@ -70,7 +73,7 @@ describe('project.group.add / project.group', () => {
   it('group.add 撤销：组行删除，项目其它数据无损', () => {
     const t = makeCtx();
     const id = create(t);
-    applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 0, text: '引言' }], meta());
+    applyOps(t.ctx, [{ op: 'project.item', projectId: id, grp: 0, idx: 0, text: '引言' }], meta());
     const before = dumpAll(t.db);
     const r = applyOps(t.ctx, [{ op: 'project.group.add', projectId: id }], meta());
     undoChange(t.ctx, r.changeId!, { userId: USER_ID, role: 'owner' });
@@ -82,16 +85,15 @@ describe('project.item.add / project.item.remove（空洞语义）', () => {
   it('item.add 追加 idx=max+1；remove 删行不重排，getProject 按 idx 升序跳过空洞', () => {
     const t = makeCtx();
     const id = create(t);
-    // [Project-v3] create 不再预插空行：组 0 从 0 行开始逐条 add
-    for (const text of ['第一笔', '第二笔', '第三笔'])
-      applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 0, text }], meta());
-    expect(getProject(t.db, id).groups[0]!.items.map((i) => i.idx)).toEqual([0, 1, 2]);
+    // [Project-v4] create 预插 3 行（idx 0..2），add 从 max+1 起
+    applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 0, text: '第四笔' }], meta());
+    expect(getProject(t.db, id).groups[0]!.items.map((i) => i.idx)).toEqual([0, 1, 2, 3]);
     // 删中间行 → 空洞
     applyOps(t.ctx, [{ op: 'project.item.remove', projectId: id, grp: 0, idx: 1 }], meta());
-    expect(getProject(t.db, id).groups[0]!.items.map((i) => i.idx)).toEqual([0, 2]);
-    // add 接最大值之后
-    applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 0, text: '第四笔' }], meta());
     expect(getProject(t.db, id).groups[0]!.items.map((i) => i.idx)).toEqual([0, 2, 3]);
+    // add 接最大值之后
+    applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 0, text: '第五笔' }], meta());
+    expect(getProject(t.db, id).groups[0]!.items.map((i) => i.idx)).toEqual([0, 2, 3, 4]);
   });
 
   it('item.remove 行不存在 NotFound；新组 add 从 0 起', () => {
@@ -125,7 +127,7 @@ describe('project.item.add / project.item.remove（空洞语义）', () => {
     const t = makeCtx();
     const id = create(t);
     expect(() =>
-      applyOps(t.ctx, [{ op: 'project.item', projectId: id, grp: 0, idx: 0, text: 'x' }], meta()),
+      applyOps(t.ctx, [{ op: 'project.item', projectId: id, grp: 0, idx: 9, text: 'x' }], meta()),
     ).toThrowError(/条目不存在/);
   });
 });
@@ -135,18 +137,14 @@ describe('project.hardDelete（真删除 + 完整可逆）', () => {
     const t = makeCtx();
     const id = create(t, '老项目');
     // 模拟迁移前老数据：补到 3×5 = 15 行并逐行写入文本
-    // [Project-v3] create 不再预插空行 → 15 行全部走 item.add
+    // [Project-v4] create 预插每组 idx 0..2 → 前 3 条走 project.item 写入，后 2 条 item.add 追加
     const ops = [];
     for (let g = 0; g < 3; g++)
       for (let i = 0; i < 5; i++)
         ops.push(
-          {
-            op: 'project.item.add' as const,
-            projectId: id,
-            grp: g,
-            text: `条目${g}-${i}`,
-            done: g === 0 && i === 0,
-          },
+          ...(i < 3
+            ? [{ op: 'project.item' as const, projectId: id, grp: g, idx: i, text: `条目${g}-${i}`, done: g === 0 && i === 0 }]
+            : [{ op: 'project.item.add' as const, projectId: id, grp: g, text: `条目${g}-${i}`, done: g === 0 && i === 0 }]),
         );
     applyOps(t.ctx, ops, meta());
     const snap = dumpAll(t.db);
@@ -196,7 +194,7 @@ describe('project.hardDelete（真删除 + 完整可逆）', () => {
   });
 });
 
-describe('迁移 006（v5 老库 → v7 全链，006 段语义）', () => {
+describe('迁移 006（v5 老库 → v8 全链，006 段语义）', () => {
   it('老项目 15 行原样保留 + 回填组 0/1/2 + CHECK 放开', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-mig6-'));
     const file = path.join(dir, 'agenda.db');
@@ -224,8 +222,8 @@ describe('迁移 006（v5 老库 → v7 全链，006 段语义）', () => {
           `INSERT INTO project_items(project_id, grp, idx, text, done, updated_at) VALUES ('p1', ?, ?, ?, 0, 1)`,
         ).run(g, i, `老${g}-${i}`);
 
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 5, to: 7 });
-    // 15 行数据原样（007 只清空行，全有文本 → 保留）
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 5, to: 8 });
+    // 15 行数据原样（007 只清空行，全有文本 → 保留；008 补齐 idx 0..2 全部已存在 → 零写入）
     const rows = db
       .prepare('SELECT grp, idx, text FROM project_items WHERE project_id = ? ORDER BY grp, idx')
       .all('p1') as { grp: number; idx: number; text: string }[];
@@ -259,12 +257,86 @@ describe('迁移 006（v5 老库 → v7 全链，006 段语义）', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM project_items').get()).toEqual({ n: 0 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM project_groups').get()).toEqual({ n: 0 });
     // 幂等重放
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 7, to: 7 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 8, to: 8 });
     db.close();
   });
 });
 
-describe('迁移 007（[Project-v3] 清历史 create 预插空行）', () => {
+describe('迁移 008（[Project-v4] v7 库每组补齐 idx 0/1/2 空行）', () => {
+  /** 造 v7 库：p1 三组（组0 有文行在 idx 4、组1 有勾行在 idx 1、组2 零行），p2 无组行 */
+  function v7db(): DatabaseSync {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-mig8-'));
+    const db = new DatabaseSync(path.join(dir, 'agenda.db'));
+    db.exec('PRAGMA foreign_keys=ON;');
+    for (const f of [
+      '001_init.sql',
+      '002_proposal_summary.sql',
+      '003_agent_persona.sql',
+      '004_agent_archive.sql',
+      '005_movie_fields.sql',
+      '006_project_groups.sql',
+      '007_drop_empty_items.sql',
+    ])
+      db.exec(readFileSync(path.join(MIGRATIONS, f), 'utf8'));
+    db.prepare("UPDATE meta SET value='7' WHERE key='schema_version'").run();
+    db.prepare(
+      `INSERT INTO projects(id, title, priority, date, mood, goals, summary, week_mask, position, deleted_at, created_at, updated_at)
+       VALUES ('p1', '项目甲', 'A', NULL, NULL, '', '', 0, 1, NULL, 1, 1),
+              ('p2', '项目乙', 'B', NULL, NULL, '', '', 0, 2, NULL, 1, 1)`,
+    ).run();
+    for (let g = 0; g < 3; g++)
+      db.prepare(`INSERT INTO project_groups(project_id, grp, title, updated_at) VALUES ('p1', ?, '', 1)`).run(g);
+    const ins = db.prepare(
+      `INSERT INTO project_items(project_id, grp, idx, text, done, updated_at) VALUES ('p1', ?, ?, ?, ?, 1)`,
+    );
+    ins.run(0, 4, '交稿', 0); // 有文行（idx 在补位区外）→ 原样保留
+    ins.run(1, 1, '', 1); // 有勾行 → 原样保留
+    return db; // 组 2 = 0 行（v3 时代建组形状）
+  }
+
+  it('v7 库 → 补跑 008：每组补齐到含 idx 0/1/2，有文/有勾行零改动；无组项目不产行；重放零操作', () => {
+    const db = v7db();
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(1);
+    const before = db
+      .prepare('SELECT grp, idx, text, done FROM project_items WHERE project_id = ? ORDER BY grp, idx')
+      .all('p1') as { grp: number; idx: number; text: string; done: number }[];
+    expect(before).toEqual([
+      { grp: 0, idx: 4, text: '交稿', done: 0 },
+      { grp: 1, idx: 1, text: '', done: 1 },
+    ]);
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 7, to: 8 });
+    const rows = db
+      .prepare('SELECT grp, idx, text, done, updated_at FROM project_items WHERE project_id = ? ORDER BY grp, idx')
+      .all('p1') as { grp: number; idx: number; text: string; done: number; updated_at: number }[];
+    // 组0：idx0/1/2 补空行 + 原 idx4 有文行原样；组1：idx0/2 补空行 + 原 idx1 有勾行原样；组2：补 3 空行
+    expect(rows).toEqual([
+      { grp: 0, idx: 0, text: '', done: 0, updated_at: rows[0]!.updated_at },
+      { grp: 0, idx: 1, text: '', done: 0, updated_at: rows[1]!.updated_at },
+      { grp: 0, idx: 2, text: '', done: 0, updated_at: rows[2]!.updated_at },
+      { grp: 0, idx: 4, text: '交稿', done: 0, updated_at: 1 }, // 原行 updated_at 未被触碰
+      { grp: 1, idx: 0, text: '', done: 0, updated_at: rows[4]!.updated_at },
+      { grp: 1, idx: 1, text: '', done: 1, updated_at: 1 }, // 有勾行原样
+      { grp: 1, idx: 2, text: '', done: 0, updated_at: rows[6]!.updated_at },
+      { grp: 2, idx: 0, text: '', done: 0, updated_at: rows[7]!.updated_at },
+      { grp: 2, idx: 1, text: '', done: 0, updated_at: rows[8]!.updated_at },
+      { grp: 2, idx: 2, text: '', done: 0, updated_at: rows[9]!.updated_at },
+    ]);
+    // 补位行时间戳 = 迁移执行时刻常量毫秒（非种子 1）
+    expect(rows[0]!.updated_at).toBeGreaterThan(1);
+    // p2 无组行 → 不产条目行
+    expect(
+      (db.prepare("SELECT COUNT(*) AS n FROM project_items WHERE project_id = 'p2'").get() as { n: number }).n,
+    ).toBe(0);
+    // 幂等重放
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 8, to: 8 });
+    expect(
+      (db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n,
+    ).toBe(10);
+    db.close();
+  });
+});
+
+describe('迁移 007+008（v6 库 → v8：007 清空行 → 008 补齐每组 idx 0/1/2）', () => {
   /** 造一个 v6 库：1 个项目混合空行 / 空白文本行 / 有文行 / 有勾空文行 */
   function v6db(): DatabaseSync {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-mig7-'));
@@ -298,39 +370,46 @@ describe('迁移 007（[Project-v3] 清历史 create 预插空行）', () => {
     return db;
   }
 
-  it('v6 库 → 补跑 007：空行清、有文/有勾行保留；重放零操作', () => {
+  it('v6 库 → 补跑 007+008：空行先清再有文/有勾行保留，008 补齐 idx 0/1/2（净效果每组恰好 3 行）；重放零操作', () => {
     const db = v6db();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(1);
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 6, to: 7 });
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(2);
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 6, to: 8 });
     const rows = db
       .prepare('SELECT grp, idx, text, done FROM project_items WHERE project_id = ? ORDER BY grp, idx')
       .all('p1') as { grp: number; idx: number; text: string; done: number }[];
+    // 007 清掉 (0,0,'') 与 (0,1,'   ')，保住有文/有勾 3 行；
+    // 008 按 PK INSERT OR IGNORE 补齐每组 idx 0/1/2 → 每组恰好 3 行，有文行逐字不动
     expect(rows).toEqual([
+      { grp: 0, idx: 0, text: '', done: 0 },
+      { grp: 0, idx: 1, text: '', done: 0 },
       { grp: 0, idx: 2, text: '写引言', done: 0 },
       { grp: 1, idx: 0, text: '', done: 1 },
+      { grp: 1, idx: 1, text: '', done: 0 },
+      { grp: 1, idx: 2, text: '', done: 0 },
       { grp: 2, idx: 0, text: '  交稿  ', done: 0 },
+      { grp: 2, idx: 1, text: '', done: 0 },
+      { grp: 2, idx: 2, text: '', done: 0 },
     ]);
     // 组行不受影响
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM project_groups').get() as { n: number }).n,
     ).toBe(3);
     // 幂等重放
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 7, to: 7 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 8, to: 8 });
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n,
-    ).toBe(3);
+    ).toBe(9);
     db.close();
   });
 
-  it('007 后新建项目：create 只插组行，ghost 首输入 → item.add 正常落库', () => {
+  it('[Project-v4] 新建项目：create 预插 3 组 × 3 条空行；item.add 追加 idx 3', () => {
     const t = makeCtx();
     const id = create(t);
     expect(
       (t.db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n,
-    ).toBe(0);
-    applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 1, text: '第一条' }], meta());
-    expect(getProject(t.db, id).groups[1]!.items).toEqual([
-      { grp: 1, idx: 0, text: '第一条', done: false },
-    ]);
+    ).toBe(9);
+    applyOps(t.ctx, [{ op: 'project.item.add', projectId: id, grp: 1, text: '第四条' }], meta());
+    expect(getProject(t.db, id).groups[1]!.items.map((i) => i.idx)).toEqual([0, 1, 2, 3]);
+    expect(getProject(t.db, id).groups[1]!.items[3]!.text).toBe('第四条');
   });
 });

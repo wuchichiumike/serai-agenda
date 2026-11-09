@@ -106,3 +106,31 @@
 ## 9. 门禁
 
 `pnpm test` **459/459**（422 基线 + 37 新增）· typecheck · lint · build 全绿；无迁移外 server 回归。
+
+# 三期增补（[Project-v3] · 2026-11-09，create 去预插 + ghost 虚行）与四期反转（[Project-v4]）
+
+## 四期（[Project-v4] 用户新指令：虚项改回实项）
+
+- 用户要求：项目详情页每组下的 3 个「虚项」（ghost 占位行）改回「实项」（真实数据行）；
+  **保留** v2 fix/p2 的进度规则：未写入内容的条目不显示进度方框（views/project.ts
+  band 的 written/bandTotal 过滤与 checkAllDone 已写入判定逐字不动）。
+- server：`project.create` 恢复插 3 组 × 3 条空条目行（grp 0..2 × idx 0..2，text '' done 0）
+  + 3 组行；touches 恢复 projects:id + 3 组键 + 9 条目键。
+- 迁移 008_backfill_items.sql：为每个现存 project_groups 组补齐 idx 0/1/2 空行
+  （INSERT OR IGNORE × CROSS JOIN (0,1,2)，updated_at = 迁移执行时刻常量毫秒，与 006 同款写法）。
+  已写入的行不受影响；v3 时代建的项目（0 条目）补齐 3 实项；老项目 15 行不变。
+  迁移 007 的 DELETE 保留在链里：007 清 → 008 补，净效果 = 每组恰好 3 行（测试断言）。
+- web：views/project.ts 删除 ghostRow 渲染（行全部来自真实 items，按 idx 排序，空洞跳过）；
+  binding.ts 删除 addGhostPitem 与 pitem ghost 分支（清单 todo/list/reading/movie 的
+  ghost 机制不动）；styles.css 删除 .pd-ghostrow / .pt-dot.ghost 三条专属样式。
+  「＋ 添加条目」（add-pitem → item.add）与「＋ 添加组」保留。
+- dsh-plugin：format.project 的空 text 行过滤本就是「不显示进度」口径，零改动；
+  0 条目组渲染用例改为 3 空行场景（输出不变）。
+- 钉死值更新：project-v2 create 0→9 行 + 007 用例并入 007+008 链断言 + 008 新用例、
+  migration-order 全链 v8 + 008 用例、doctor schema=8、op-coverage item/remove 种子回退、
+  reversibility 种子去预 add（保留显式 id）、undo-project-items 15 行回退混合写法、
+  read.test 回退 project.item、agent tools get_project 3 空行、plugin format 两用例、
+  project-view ghost 用例改「3 实项 + 0 ghost」+ 9 空行→0 格验证、wire.test 删 pitem ghost 用例。
+- E2E 03 无项目组 ghost 选择器（唯一「占位行」注释是旅行清单 ghost，机制保留不动；零同步）。
+  i18n 无新 key、无删除。
+- 门禁：pnpm test 462/462 · typecheck · lint · build 全绿。

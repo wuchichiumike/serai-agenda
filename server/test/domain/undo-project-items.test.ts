@@ -18,7 +18,8 @@ function createProject(t: TestCtx, title = '论文投稿'): string {
 
 /**
  * 给 15 个圆点（3 组 × 5）逐条写入文本，每条一个 change，返回 changeId 序列。
- * [Project-v3] create 不再预插条目行；15 行全部走 item.add 追加（老语义「15 行」保持）。
+ * [Project-v4] create 预插 3×3；每组第 1~3 条走 project.item 写入、第 4/5 条 item.add 追加
+ * （老语义「15 行」保持）。
  */
 function fillItems(t: TestCtx, pid: string): string[] {
   const changeIds: string[] = [];
@@ -26,14 +27,24 @@ function fillItems(t: TestCtx, pid: string): string[] {
     for (let i = 0; i < 5; i++) {
       const r = applyOps(
         t.ctx,
-        [
-          {
-            op: 'project.item.add',
-            projectId: pid,
-            grp: g,
-            text: `条目${g}${i}`,
-          },
-        ],
+        i < 3
+          ? [
+              {
+                op: 'project.item',
+                projectId: pid,
+                grp: g,
+                idx: i,
+                text: `条目${g}${i}`,
+              },
+            ]
+          : [
+              {
+                op: 'project.item.add',
+                projectId: pid,
+                grp: g,
+                text: `条目${g}${i}`,
+              },
+            ],
         meta(),
       );
       changeIds.push(r.changeId!);
@@ -103,14 +114,22 @@ describe('undo 不得级联删除 project_items（docs/02 FK 陷阱）', () => {
       t.ctx,
       [
         { op: 'project.create', id: pid, title: '新项目' },
-        // [Project-v3] create 不预插行 → 批内 15 条全部 item.add（每组依序落 idx 0..4）
+        // [Project-v4] create 预插 3×3 → 每组前 3 条 project.item、后 2 条 item.add
         ...Array.from({ length: 15 }, (_, n) =>
-          ({
-            op: 'project.item.add' as const,
-            projectId: pid,
-            grp: Math.floor(n / 5),
-            text: `x${n}`,
-          }),
+          n % 5 < 3
+            ? ({
+                op: 'project.item' as const,
+                projectId: pid,
+                grp: Math.floor(n / 5),
+                idx: n % 5,
+                text: `x${n}`,
+              })
+            : ({
+                op: 'project.item.add' as const,
+                projectId: pid,
+                grp: Math.floor(n / 5),
+                text: `x${n}`,
+              }),
         ),
         { op: 'project.patch', id: pid, priority: 'A' as const },
       ],

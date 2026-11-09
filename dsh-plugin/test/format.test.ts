@@ -95,7 +95,9 @@ describe('format.projects · 归档尾行（[Project-redesign p2]）', () => {
   });
 });
 
-describe('format.project · [Project-v3] 0 条目组渲染', () => {
+describe('format.project · [Project-v4] 空行组渲染（create 预插 3×3）', () => {
+  const emptyItems = (g: number) =>
+    [0, 1, 2].map((i) => ({ grp: g, idx: i, text: '', done: false }));
   const base: Project = {
     id: '3f2504e0-4f89-41d3-9a0c-42495f2b8a77',
     title: '论文投稿',
@@ -106,17 +108,17 @@ describe('format.project · [Project-v3] 0 条目组渲染', () => {
     summary: '',
     weekMask: 0,
     position: 1,
-    groups: [0, 1, 2].map((g) => ({ grp: g, title: '', items: [] })),
+    groups: [0, 1, 2].map((g) => ({ grp: g, title: '', items: emptyItems(g) })),
   };
-  it('create 后的新 shape：组存在无行 → 无组行输出，只剩标题行', () => {
+  it('create 后的新 shape：每组 3 条空 text 行 → 不显示进度/组行，只剩标题行', () => {
     expect(format.project(base)).toBe('项目「论文投稿」[B] id=3f2504e0-4f89-41d3-9a0c-42495f2b8a77');
   });
-  it('有行的组照常渲染（坐标 = grp,idx）', () => {
+  it('有行的组照常渲染（坐标 = grp,idx），空行不占输出', () => {
     const withRows: Project = {
       ...base,
       groups: [
-        { grp: 0, title: '', items: [{ grp: 0, idx: 0, text: '写引言', done: true }] },
-        { grp: 1, title: '', items: [] },
+        { grp: 0, title: '', items: [{ grp: 0, idx: 0, text: '写引言', done: true }, ...emptyItems(0).slice(1)] },
+        { grp: 1, title: '', items: emptyItems(1) },
       ],
     };
     const text = format.project(withRows);

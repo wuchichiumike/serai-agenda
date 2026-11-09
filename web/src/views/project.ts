@@ -216,18 +216,6 @@ function itemRow(
   </div>`;
 }
 
-/** [Project-v2 p2] 组末尾占位行：首次输入 → project.item.add 带该值 */
-function ghostRow(grp: number, slot: number, id: string, scope: string): string {
-  return `<div class="pd-rowwrap pd-ghostrow">
-    <div class="bullet">
-      <span class="pt-dot ghost" aria-hidden="true"></span>
-      <input value="" data-ghost="1" data-tpl="pitem" data-ctx="${id}" data-g="${grp}"
-        data-gkey="pitem:${id}:${grp}" data-gslot="${slot}" data-scope="${scope}"
-        data-bind="pitem:${id}:${grp}:g${slot}:text" placeholder="${t('project.itemPh')}">
-    </div>
-  </div>`;
-}
-
 function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const id = p.id;
   const archived = p.archived === true; // [Project-redesign p2] 只读 + 恢复
@@ -306,11 +294,10 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
         <input class="pgrp-title" value="${esc(g.title)}" data-bind="project:${id}:group:${g.grp}:title" data-scope="${scope}" placeholder="${t('project.groupTitlePh')}" maxlength="200">
         <span class="pgrp-cnt">${gf}/${g.items.length}</span>
       </div>`;
+      // [Project-v4] 行全部来自真实条目（create 预插 3 空行 + item.add 追加；
+      // 服务端按 idx 升序返回，空洞跳过），ghost 虚行渲染已移除
       const rows = open
-        ? g.items
-            .map((it) => itemRow(it, g.grp, it.idx, id, scope, archived))
-            .join('') +
-          (archived ? '' : [0, 1, 2].map((k) => ghostRow(g.grp, k, id, scope)).join(''))
+        ? g.items.map((it) => itemRow(it, g.grp, it.idx, id, scope, archived)).join('')
         : '';
       const add = archived
         ? ''

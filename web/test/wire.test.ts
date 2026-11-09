@@ -140,35 +140,9 @@ describe('wire · [Project-v2 p2] 组模型动作', () => {
     });
     expect(enqueued[0]!.opts?.coalesceKey).toBe(`project_groups:${ID}/1#title`);
   });
-  it('占位行首次输入 → project.item.add 带值，行 bind 重写为真实坐标', () => {
-    const root = mount(
-      `<div class="bullet" data-g="0"><input data-ghost="1" data-tpl="pitem" data-ctx="${ID}" data-g="0"
-        data-gkey="pitem:${ID}:0" data-gslot="0" data-scope="project:${ID}"
-        data-bind="pitem:${ID}:0:g0:text" value=""></div>`,
-    );
-    const inp = root.querySelector<HTMLInputElement>('input')!;
-    inp.value = '写引言';
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(enqueued[0]!.op).toEqual({
-      op: 'project.item.add',
-      projectId: ID,
-      grp: 0,
-      text: '写引言',
-    });
-    expect(inp.dataset.ghost).toBeUndefined();
-    expect(inp.dataset.bind).toBe(`pitem:${ID}:0:0:text`);
-    // 之后按普通行：再输入 → project.item
-    enqueued.length = 0;
-    inp.value = '写引言 v2';
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(enqueued[0]!.op).toEqual({
-      op: 'project.item',
-      projectId: ID,
-      grp: 0,
-      idx: 0,
-      text: '写引言 v2',
-    });
-  });
+  // [Project-v4] 项目组 ghost 虚行已移除（create 预插真实空行）：
+  // 「占位行首次输入 → project.item.add」的 pitem 用例随之删除；
+  // 清单（travel 等）ghost 机制用例保留在本文件末尾的 describe。
   it('删除项目 → 统一确认 sheet（pop-card）→ 确定后 POST project.hardDelete（真删除）', async () => {
     const api = await import('../src/api.js');
     const root = mount(`<button data-act="del-project" data-id="${ID}"></button>`);

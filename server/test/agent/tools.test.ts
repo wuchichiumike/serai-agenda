@@ -78,17 +78,18 @@ describe('runTool 读工具', () => {
     expect(view.slots['9']).toBe('组会');
   });
 
-  // [Project-v3] create 只插 3 组 0 条目：get_project 输出组存在、items 空数组
-  it('get_project：新建项目输出 3 组、每组 items 为空数组', async () => {
+  // [Project-v4] create 恢复预插 3 组 × 3 条：get_project 输出组存在、每组 3 条空 text 行
+  it('get_project：新建项目输出 3 组、每组 items 为 3 条空行', async () => {
     const { ctx } = makeCtx();
     const r = applyOps(ctx, [{ op: 'project.create', title: '新项目' }], meta());
     const pid = Object.values(r.created)[0]!;
     const out = await tool(ctx, 'get_project', { id: pid });
     const view = JSON.parse(out.content) as {
-      groups: { grp: number; title: string; items: unknown[] }[];
+      groups: { grp: number; title: string; items: { text: string; done: boolean }[] }[];
     };
     expect(view.groups.map((g) => g.grp)).toEqual([0, 1, 2]);
-    expect(view.groups.every((g) => g.items.length === 0)).toBe(true);
+    expect(view.groups.every((g) => g.items.length === 3)).toBe(true);
+    expect(view.groups.every((g) => g.items.every((i) => i.text === '' && i.done === false))).toBe(true);
   });
 
   it('find_entries 走 search 前 10 条', async () => {    const { ctx } = makeCtx();
