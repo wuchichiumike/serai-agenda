@@ -767,6 +767,7 @@ let rerender: () => void = () => {};
 
 /* 优先级徽章长按状态（wire 内使用） */
 let lpTimer: ReturnType<typeof setTimeout> | null = null;
+let pitemBandTimer: ReturnType<typeof setTimeout> | undefined;
 let lpFired = false;
 function lpCancel(): void {
   if (lpTimer) {
@@ -990,6 +991,12 @@ export function wire(root: HTMLElement): void {
     sync.enqueue(r.op, { coalesceKey: r.coalesceKey, debounceMs: 400, scope: r.scope });
     applyLocal(r);
     el.closest('.hour')?.classList.toggle('filled', !!value);
+    // [Project-v4] 项目组条目文字输入：进度带是渲染期派生，防抖落库后补一次重渲染
+    // （焦点/光标位置由 store 渲染层负责恢复；勾选路径已自带 rerender）
+    if (bind.startsWith('pitem:')) {
+      clearTimeout(pitemBandTimer);
+      pitemBandTimer = setTimeout(() => rerender(), 700);
+    }
   });
 
   root.addEventListener('change', (e) => {
