@@ -239,7 +239,6 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const b = (path: string): string => `project:${id}:${path}`;
   const week = WD.map((_, i) => ((p.weekMask >> i) & 1) === 1);
   const flat = p.groups.flatMap((g) => g.items);
-  const filled = flat.filter((x) => x.text.trim() !== '').length;
   const done = flat.filter((x) => x.done).length;
   const today = store.me()?.today ?? '';
   const tp = parseYmd(today);
@@ -280,23 +279,24 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
         <button class="pop-cancel" data-act="prio-close">${t('project.cancel')}</button>
       </div>`
     : '';
-  // [Project-v2 p2] 进度规则：无任何真实条目行时整段隐藏（格数 = 真实行总数）
+  // [Project-v2 p2] 进度规则：只有已写入的条目参与进度（未写入不显示方格）；全空整段隐藏
+  const written = p.groups.map((g) => ({ grp: g.grp, items: g.items.filter((it) => it.text.trim() !== '') })).filter((g) => g.items.length > 0);
+  const bandTotal = written.reduce((n, g) => n + g.items.length, 0);
   const band =
-    flat.length === 0
+    bandTotal === 0
       ? ''
       : `<div class="pd-band">
-    ${p.groups
+    ${written
       .map(
         (g) =>
           `<span class="pd-band-g">${g.items
             .map((it) => {
-              const lit = it.text.trim() !== '';
-              return `<button class="pd-cell ${it.done ? 'on' : lit ? 'lit' : ''}" data-act="pd-jump" data-g="${g.grp}" data-i="${it.idx}" aria-label="${t('project.groupN', { n: g.grp + 1 })} ${it.idx + 1}"></button>`;
+              return `<button class="pd-cell ${it.done ? 'on' : 'lit'}" data-act="pd-jump" data-g="${g.grp}" data-i="${it.idx}" aria-label="${t('project.groupN', { n: g.grp + 1 })} ${it.idx + 1}"></button>`;
             })
             .join('')}</span>`,
       )
       .join('')}
-    <span class="pd-band-count">${done}/${filled}</span>
+    <span class="pd-band-count">${done}/${bandTotal}</span>
   </div>`;
   const groups = p.groups
     .map((g) => {
@@ -397,9 +397,9 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
 /** 15/15 全部完成 → toast 引导写小结（每项目最多提示一次，localStorage 记） */
 function checkAllDone(p: Project): void {
   if (p.archived) return;
-  const flat = p.groups.flatMap((g) => g.items);
+  const flat = p.groups.flatMap((g) => g.items).filter((x) => x.text.trim() !== '');
   const done = flat.filter((x) => x.done).length;
-  // [Project-v2] 引导判定：done == 总行数 > 0（不再是固定 15）
+  // [Project-v2] 引导判定：已写入条目全部勾选（未写入条目不计入进度）
   if (done === 0 || done !== flat.length) return;
   if (!summaryToastOnce(p.id)) return;
   toast(t('project.allDoneToast'), {

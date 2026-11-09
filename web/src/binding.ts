@@ -939,6 +939,8 @@ function addGhostPitem(el: HTMLInputElement, field: string, value: unknown): voi
       const f = (n.dataset.bind ?? '').split(':').pop();
       n.dataset.bind = `pitem:${id}:${grp}:${idx}:${f}`;
     });
+  // 进度带/组计数是渲染期派生：防抖落库后补一次重渲染（焦点保持由 store 渲染层负责）
+  setTimeout(() => rerender(), field === 'done' ? 150 : 650);
 }
 
 export function wire(root: HTMLElement): void {

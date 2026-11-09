@@ -193,9 +193,9 @@ describe('桌面 render（左列表 + 右单页纸）', () => {
     expect(html).toContain('data-act="save-new-project"');
   });
 
-  it('详情：15 格进度带 + 折叠组 2/5 + 小结首行预览', async () => {
+  it('详情：进度带只含已写入条目 + 折叠组 2/5 + 小结首行预览', async () => {
     const html = await render({ view: 'project', id: 'p1' });
-    expect((html.match(/pd-cell/g) ?? []).length).toBeGreaterThanOrEqual(15);
+   expect((html.match(/pd-cell/g) ?? []).length).toBe(2); // [Project-v2 用户规则] 未写入条目不显示方格
     expect(html).toContain('第一行小结');
     expect(html).toContain('data-act="pd-jump"');
     expect(html).toContain('data-row="0-0"');
@@ -277,7 +277,7 @@ describe('组模型（[Project-v2 p2]）', () => {
     expect(detail).not.toContain('pd-band');
     // 有真实行后进度带显示且格数 = 真实行数
     const d1 = await render({ view: 'project', id: 'p1' });
-    expect((d1.match(/pd-cell/g) ?? []).length).toBe(15);
+    expect((d1.match(/pd-cell/g) ?? []).length).toBe(2); // 用户规则：格数 = 已写入条目数
   });
   it('⋯ 菜单：归档 + 删除（真删）两项；归档组详情菜单只留删除', async () => {
     projUi.menuOpen = true;
