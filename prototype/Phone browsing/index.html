@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="theme-color" content="#f7f3ea" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="format-detection" content="telephone=no" />
+<title>Planner · 手机版原型</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <button class="nav-btn" id="prevBtn" aria-label="上一个">‹</button>
+    <div class="crumbs" id="crumbs">
+      <div class="crumbs-t" id="crumbsT"></div>
+      <div class="crumbs-s" id="crumbsS"></div>
+      <input type="date" id="datePick" aria-label="选择日期">
+    </div>
+    <button class="nav-btn" id="nextBtn" aria-label="下一个">›</button>
+    <button class="today-btn" id="todayBtn">今天</button>
+  </header>
+
+  <main class="view" id="view"></main>
+
+  <button class="fab" id="fab" aria-label="打开日程助手">✦</button>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-view="day"><span class="ico">☼</span><span>日计划</span></button>
+    <button data-view="month"><span class="ico">▦</span><span>月计划</span></button>
+    <button data-view="project"><span class="ico">◈</span><span>项目</span></button>
+    <button data-view="yearly"><span class="ico">✦</span><span>年计划</span></button>
+    <button data-view="more"><span class="ico">⋯</span><span>更多</span></button>
+  </nav>
+</div>
+
+<!-- 更多 -->
+<div class="scrim" id="moreScrim"></div>
+<div class="sheet-pop" id="more">
+  <div class="grabber"></div>
+  <div class="more-list">
+    <button data-view="cards"><span class="ico">❒</span><span><b>阅读 / 电影</b><small>阅读卡、电影卡</small></span><span class="go">›</span></button>
+    <button data-view="review"><span class="ico">✎</span><span><b>This Year</b><small>年度回顾与自动统计</small></span><span class="go">›</span></button>
+    <button data-view="calendar"><span class="ico">◫</span><span><b>三年年历</b><small>2026 — 2028</small></span><span class="go">›</span></button>
+  </div>
+  <button class="more-reset" id="resetDemo">重置示例数据</button>
+  <div class="hint">仅前端原型，数据存在浏览器 localStorage，与桌面版同源时共用一份数据</div>
+</div>
+
+<!-- Agent -->
+<div class="scrim" id="chatScrim"></div>
+<section class="chat" id="chat" aria-label="日程助手">
+  <div class="grabber" id="chatGrab"></div>
+  <header class="chat-head">
+    <div>
+      <div class="chat-title">日程助手</div>
+      <div class="chat-sub">用自然语言修改日程，确认后才写入</div>
+    </div>
+    <button class="close" id="closeChat" aria-label="关闭">✕</button>
+  </header>
+  <div class="chat-body" id="chatBody"></div>
+  <div class="chips" id="chips"></div>
+  <form class="chat-input" id="chatForm">
+    <textarea id="chatText" rows="1" enterkeyhint="send" placeholder="例如：明天下午3点和导师开会"></textarea>
+    <button class="send" type="submit" aria-label="发送">↑</button>
+  </form>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
