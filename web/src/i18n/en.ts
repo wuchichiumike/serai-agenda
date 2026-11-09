@@ -99,6 +99,7 @@ export const en: Catalog<typeof zh> = {
   'icons.weather.4': 'Snow',
 
   /* —— 日视图 —— */
+  'day.dateLabel': 'DATE',
   'day.timeline': 'Timeline',
   'day.timelineHint': '5 — 24 · click to fill in',
   'day.gridNotes': 'Grid Notes',
@@ -115,6 +116,9 @@ export const en: Catalog<typeof zh> = {
   'day.weekdayShort': '{wd}',
 
   /* —— 月视图 —— */
+  'month.habitLabel': 'Habit:',
+  'month.yearMonth': 'Year: {y} &nbsp; Month: {m}',
+  'month.todoList': 'TO DO LIST',
   'month.habitPh': 'Habit name',
   'month.habitCount': 'Checked in {n} / {d} days',
   'month.weekdayPrefix': '',
@@ -153,6 +157,7 @@ export const en: Catalog<typeof zh> = {
   'cards.addMovie': '+ Add a movie',
 
   /* —— This Year 回顾 —— */
+  'review.thisYearLabel': 'THIS YEAR',
   'review.quote': 'Quote of the Year',
   'review.booksRead': 'Books Read',
   'review.citiesWalked': 'Cities Visited',
@@ -177,6 +182,9 @@ export const en: Catalog<typeof zh> = {
   'review.srcMovies': 'Movie Cards',
 
   /* —— 项目 —— */
+  'project.sectionLabel': 'Project',
+  'project.priorityLabel': 'Priority',
+  'project.dateLabel': 'Date',
   'project.untitled': 'Untitled project',
   'project.noDate': 'No date',
   'project.newBtn': '+ New project',

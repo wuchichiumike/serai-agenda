@@ -19,7 +19,7 @@ export async function render(route: Route): Promise<string> {
     .map(
       (x) => `<button class="proj-item ${id === x.id ? 'active' : ''}" data-act="pick-project" data-id="${x.id}">
       <div class="pt">${esc(x.title || t('project.untitled'))}</div>
-      <div class="pm">Priority ${x.priority} · ${x.date || t('project.noDate')} · ${x.doneCount}/${x.filledCount}</div></button>`,
+      <div class="pm">${t('project.priorityLabel')} ${x.priority} · ${x.date || t('project.noDate')} · ${x.doneCount}/${x.filledCount}</div></button>`,
     )
     .join('')}<button class="add-row" data-act="new-project">${t('project.newBtn')}</button></div>`;
 
@@ -51,12 +51,12 @@ export async function render(route: Route): Promise<string> {
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         ${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}
-        <span style="font-family:var(--serif);font-size:20px;font-weight:600">Project</span>
+        <span style="font-family:var(--serif);font-size:20px;font-weight:600">${t('project.sectionLabel')}</span>
       </div>
       <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
       <div class="proj-meta">
-        <span class="prio" data-act="cycle-prio" data-prio="${p.priority}" style="cursor:pointer" title="${t('project.prioHint')}">Priority ${p.priority}</span>
-        <label class="muted">Date <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
+        <span class="prio" data-act="cycle-prio" data-prio="${p.priority}" style="cursor:pointer" title="${t('project.prioHint')}">${t('project.priorityLabel')} ${p.priority}</span>
+        <label class="muted">${t('project.dateLabel')} <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
         <button class="ghost small" data-act="del-project" data-id="${id}" style="margin-left:auto">${t('project.del')}</button>
       </div>
       <div class="proj-body">
@@ -113,11 +113,11 @@ export async function renderMobile(route: Route): Promise<string> {
   return `
   ${chips}
   <div class="sheet">
-    <div class="proj-top">${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}<span class="lbl">Project</span></div>
+    <div class="proj-top">${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}<span class="lbl">${t('project.sectionLabel')}</span></div>
     <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
     <div class="proj-meta">
-      <button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}">Priority ${p.priority}</button>
-      <label class="muted">Date <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
+      <button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}">${t('project.priorityLabel')} ${p.priority}</button>
+      <label class="muted">${t('project.dateLabel')} <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
     </div>
     <div class="progress"><i style="width:${all.length ? Math.round((done / all.length) * 100) : 0}%"></i></div>
     <div class="muted" style="margin-top:4px">${t('project.done', { done, all: all.length })}</div>

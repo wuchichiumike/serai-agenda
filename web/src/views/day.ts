@@ -41,7 +41,7 @@ export async function render(route: Route): Promise<string> {
 
   return `
   <div class="day-head">
-    <div class="date-big"><span class="label">DATE</span>${p.year}.${pad(p.month)}.${pad(p.day)}</div>
+    <div class="date-big"><span class="label">${t('day.dateLabel')}</span>${p.year}.${pad(p.month)}.${pad(p.day)}</div>
     <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-end">
       ${weekdays(dow)}
       ${iconRow(b('mood'), d.mood ?? -1, MOODS, moodNames(), scope)}
@@ -98,7 +98,7 @@ export async function renderMobile(route: Route): Promise<string> {
 
   return `
   <div class="day-head">
-    <div class="date-big"><span class="label">DATE</span>${pad(p.month)}.${pad(p.day)}</div>
+    <div class="date-big"><span class="label">${t('day.dateLabel')}</span>${pad(p.month)}.${pad(p.day)}</div>
     <div class="rel"><b>${rel || wd(dow)}</b>${rel ? `${wd(dow)} · ` : ''}${p.year}</div>
   </div>
   <div class="week">${range(7)

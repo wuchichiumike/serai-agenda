@@ -26,7 +26,7 @@ export async function render(route: Route): Promise<string> {
   ): string => `<div class="sheet counter auto" data-act="goto-view" data-view="${from}" title="${esc(tip)}">
     <div class="num">${n}</div><div class="cap">${cap} · ${unit}</div><div class="src">${auto}</div></div>`;
   return `
-  <div class="date-big" style="margin-bottom:16px"><span class="label">THIS YEAR</span>${y}</div>
+  <div class="date-big" style="margin-bottom:16px"><span class="label">${t('review.thisYearLabel')}</span>${y}</div>
   <div class="stack">
     <div class="sheet"><div class="sheet-title">${t('review.quote')}</div>
       <textarea class="free lined" rows="3" data-bind="${b('sentence')}" data-scope="${scope}">${esc(Y.sentence)}</textarea></div>
@@ -60,7 +60,7 @@ export async function renderMobile(route: Route): Promise<string> {
   ): string => `<button class="sheet counter auto" data-act="goto-view" data-view="${from}" data-tab="${tab}" title="${esc(src)}">
     <div class="num">${n}</div><div class="cap">${cap} · ${unit}</div><div class="src">${src} ›</div></button>`;
   return `
-  <div class="head-row"><div class="date-big"><span class="label">THIS YEAR</span>${y}</div></div>
+  <div class="head-row"><div class="date-big"><span class="label">${t('review.thisYearLabel')}</span>${y}</div></div>
   <div class="sheet"><div class="sheet-title">${t('review.quote')}</div>
     <textarea class="free lined" rows="2" data-bind="${b('sentence')}" data-scope="${scope}">${esc(Y.sentence)}</textarea></div>
   <div class="counters">

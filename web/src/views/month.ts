@@ -82,7 +82,7 @@ export async function render(route: Route): Promise<string> {
 
   const habit = (hb: Habit, i: 0 | 1): string => `
     <div class="sheet" data-dim="${dim}">
-      <div class="sheet-title" style="justify-content:flex-start"><span>Habit:</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${i}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"></div>
+      <div class="sheet-title" style="justify-content:flex-start"><span>${t('month.habitLabel')}</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${i}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"></div>
       <div class="habit-dots">${Array.from({ length: dim }, (_, n) => n + 1)
         .map(
           (n) =>
@@ -104,11 +104,11 @@ export async function render(route: Route): Promise<string> {
     </div>
     <div class="side-stack">
       <div class="sheet">
-        <div class="sheet-title">Year: ${p.year} &nbsp; Month: ${p.month}</div>
+        <div class="sheet-title">${t('month.yearMonth', { y: p.year, m: p.month })}</div>
         <div class="muted">${MONTH_EN[p.month - 1]}</div>
       </div>
       <div class="sheet gridpaper" style="background-color:var(--card)">
-        <div class="sheet-title">TO DO LIST</div>
+        <div class="sheet-title">${t('month.todoList')}</div>
         ${listRows('todo', todos, { tpl: 'todo', ctx: mk, scope })}
       </div>
       <div class="sheet">
@@ -169,7 +169,7 @@ export async function renderMobile(route: Route): Promise<string> {
 
   const habit = (hb: Habit, i: 0 | 1): string => `
     <div class="sheet" data-dim="${dim}">
-      <div class="habit-head"><span class="sheet-title" style="margin:0">Habit</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${i}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"><span class="muted habit-count">${hb.checked.length}/${dim}</span></div>
+      <div class="habit-head"><span class="sheet-title" style="margin:0">${t('month.habitLabel')}</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${i}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"><span class="muted habit-count">${hb.checked.length}/${dim}</span></div>
       <div class="habit-dots">${Array.from({ length: dim }, (_, n) => n + 1)
         .map(
           (n) =>
@@ -195,7 +195,7 @@ export async function renderMobile(route: Route): Promise<string> {
     </div>
   </div>
   <div class="sheet gridpaper" style="background-color:var(--card)">
-    <div class="sheet-title">TO DO LIST <span class="muted">${todoDone}/${m.todos.length}</span></div>
+    <div class="sheet-title">${t('month.todoList')} <span class="muted"${todoDone}/${m.todos.length}</span></div>
     ${listRows('todo', todoRows(m, mk), { tpl: 'todo', ctx: mk, scope })}
   </div>
   ${m.habits.map((h, i) => habit(h, i as 0 | 1)).join('')}

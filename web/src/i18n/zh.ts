@@ -8,12 +8,12 @@
 export const zh = {
   /* —— 外壳 / 导航 / 顶栏 —— */
   'shell.brandSub': '个人日程手账',
-  'shell.nav.day': 'DATE 日计划',
-  'shell.nav.month': 'Monthly Plan',
-  'shell.nav.project': 'Project',
-  'shell.nav.yearly': 'Yearly Plan',
+  'shell.nav.day': '日计划',
+  'shell.nav.month': '月计划',
+  'shell.nav.project': '项目',
+  'shell.nav.yearly': '年计划',
   'shell.nav.cards': '阅读 / 电影',
-  'shell.nav.review': 'This Year',
+  'shell.nav.review': '今年',
   'shell.nav.calendar': '三年年历',
   'shell.nav.activity': '◷ 最近修改',
   'shell.nav.settings': '设置',
@@ -29,7 +29,7 @@ export const zh = {
   'shell.tab.more': '更多',
   'shell.more.cards': '阅读 / 电影',
   'shell.more.cardsSub': '阅读卡、电影卡',
-  'shell.more.review': 'This Year',
+  'shell.more.review': '今年',
   'shell.more.reviewSub': '年度回顾与自动统计',
   'shell.more.calendar': '三年年历',
   'shell.more.calendarSub': '2026 — 2028',
@@ -43,21 +43,21 @@ export const zh = {
   'shell.thisYearMobile': '今年',
 
   /* —— 页面标题（桌面 TITLES / 移动 MOBILE_TITLES）—— */
-  'title.day': 'DATE 日计划',
-  'title.month': 'Monthly Plan',
-  'title.project': 'Project',
-  'title.yearly': 'Yearly Plan',
+  'title.day': '日计划',
+  'title.month': '月计划',
+  'title.project': '项目',
+  'title.yearly': '年计划',
   'title.cards': '阅读卡 / 电影卡',
-  'title.review': 'This Year',
+  'title.review': '今年',
   'title.calendar': '三年年历 2026—2028',
   'title.activity': '最近修改',
   'title.settings': '设置',
   'mtitle.day': '',
   'mtitle.month': '',
-  'mtitle.project': 'Project',
+  'mtitle.project': '项目',
   'mtitle.yearly': '年计划',
   'mtitle.cards': '阅读 / 电影',
-  'mtitle.review': 'This Year',
+  'mtitle.review': '今年',
   'mtitle.calendar': '三年年历',
   'mtitle.activity': '最近修改',
   'mtitle.settings': '设置',
@@ -68,7 +68,7 @@ export const zh = {
   'crumb.mobileDay': '{m}月{d}日',
   'crumb.mobileDaySub': '{y} · 周{wd}',
   'crumb.mobileMonth': '{y}年{m}月',
-  'crumb.monthlyPlan': 'MONTHLY PLAN',
+  'crumb.monthlyPlan': '月度计划',
   'crumb.projects': '{n} 个项目',
 
   /* —— 通用 —— */
@@ -100,6 +100,7 @@ export const zh = {
   'icons.weather.4': '雪',
 
   /* —— 日视图 —— */
+  'day.dateLabel': '日期',
   'day.timeline': '时间轴',
   'day.timelineHint': '5 — 24 · 点击即可填写',
   'day.gridNotes': '方格区',
@@ -116,6 +117,9 @@ export const zh = {
   'day.weekdayShort': '周{wd}',
 
   /* —— 月视图 —— */
+  'month.habitLabel': '习惯：',
+  'month.yearMonth': '{y} 年 · {m} 月',
+  'month.todoList': 'TO DO LIST',
   'month.habitPh': '习惯名称',
   'month.habitCount': '已打卡 {n} / {d} 天',
   'month.weekdayPrefix': '星期',
@@ -153,7 +157,8 @@ export const zh = {
   'cards.moviePh': '电影名',
   'cards.addMovie': '＋ 添加一部电影',
 
-  /* —— This Year 回顾 —— */
+  /* —— 今年回顾 —— */
+  'review.thisYearLabel': '今年',
   'review.quote': '给今年的一句话',
   'review.booksRead': '书本阅读',
   'review.citiesWalked': '走过城市',
@@ -178,6 +183,9 @@ export const zh = {
   'review.srcMovies': '电影卡',
 
   /* —— 项目 —— */
+  'project.sectionLabel': '项目',
+  'project.priorityLabel': '优先级',
+  'project.dateLabel': '日期',
   'project.untitled': '未命名项目',
   'project.noDate': '无日期',
   'project.newBtn': '＋ 新建项目',
