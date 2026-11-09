@@ -298,7 +298,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
       const st = await exec('tailscale', ['status', '--json']);
       let origin: string | null = null;
       try {
-        const dns = (JSON.parse(st.stdout) as { DNSName?: string }).DNSName;
+        const st1 = JSON.parse(st.stdout) as { DNSName?: string; Self?: { DNSName?: string } };
+        // tailscale 1.104+ 把本机 DNSName 放在 Self 下，顶层键不再存在
+        const dns = st1.DNSName ?? st1.Self?.DNSName;
         if (dns) origin = `https://${dns.replace(/\.$/, '')}`;
       } catch {
         origin = null;
