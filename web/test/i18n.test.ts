@@ -7,8 +7,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { en } from '../src/i18n/en.js';
 import {
+  CATALOGS,
   fmtDateLabel,
   getLang,
   LANGS,
@@ -54,8 +54,15 @@ function collectKeys(obj: Record<string, unknown>, prefix = ''): string[] {
 }
 
 describe('i18n.parity', () => {
-  it('en 与 zh 的 key 集合完全一致', () => {
-    expect(collectKeys(en)).toEqual(collectKeys(zh));
+  it('全部 7 语言与 zh 的 key 集合完全一致，且值非空（装饰占位除外）', () => {
+    const zhKeys = collectKeys(zh);
+    for (const [code, cat] of Object.entries(CATALOGS)) {
+      expect(collectKeys(cat), code).toEqual(zhKeys);
+      const empty = Object.entries(cat).filter(
+        ([k, v]) => v === '' && !k.startsWith('mtitle.') && k !== 'month.weekdayPrefix',
+      );
+      expect(empty, `${code} 空文案`).toEqual([]);
+    }
   });
   it('zh 没有空文案（除显式装饰占位）', () => {
     const empty = Object.entries(zh).filter(
@@ -123,14 +130,22 @@ describe('setLang 持久化 + onLangChange', () => {
     off();
   });
 
-  it('LANGS 注册表形状（code + label）', () => {
-    expect(LANGS.map((l) => l.code)).toEqual(['zh', 'en']);
-    expect(LANGS.map((l) => l.label)).toEqual(['中文', 'English']);
+  it('LANGS 注册表形状（code + label，7 语言自称）', () => {
+    expect(LANGS.map((l) => l.code)).toEqual(['zh', 'zhtw', 'ja', 'ko', 'en', 'es', 'fr']);
+    expect(LANGS.map((l) => l.label)).toEqual([
+      '中文',
+      '繁體中文',
+      '日本語',
+      '한국어',
+      'English',
+      'Español',
+      'Français',
+    ]);
   });
 });
 
 describe('日期本地化辅助', () => {
-  it('WEEKDAYS / MONTHS 数组', () => {
+  it('WEEKDAYS / MONTHS 数组（7 语言，周日起始）', () => {
     expect(WEEKDAYS.zh).toEqual(['日', '一', '二', '三', '四', '五', '六']);
     expect(WEEKDAYS.en[0]).toBe('Sun');
     expect(MONTHS.zh[10]).toBe('11月');
@@ -139,6 +154,19 @@ describe('日期本地化辅助', () => {
     expect(wdAt(1, 'en')).toBe('Mon');
     expect(monthAt(12, 'zh')).toBe('12月');
     expect(monthAt(12, 'en')).toBe('December');
+    // 新五语言
+    expect(WEEKDAYS.ja).toEqual(['日', '月', '火', '水', '木', '金', '土']);
+    expect(WEEKDAYS.ko).toEqual(['일', '월', '화', '수', '목', '금', '토']);
+    expect(WEEKDAYS.es[2]).toBe('mar');
+    expect(WEEKDAYS.fr[0]).toBe('dim');
+    expect(WEEKDAYS.zhtw).toEqual(WEEKDAYS.zh);
+    expect(MONTHS.ja[10]).toBe('11月');
+    expect(MONTHS.ko[10]).toBe('11월');
+    expect(MONTHS.es[0]).toBe('enero');
+    expect(MONTHS.fr[1]).toBe('février');
+    expect(MONTHS.zhtw).toEqual(MONTHS.zh);
+    expect(wdAt(2, 'ja')).toBe('火');
+    expect(monthAt(3, 'ko')).toBe('3월');
   });
 
   it('fmtDateLabel：en "11/10 Tue (tomorrow)" 风格；zh 中文风格', () => {
@@ -148,5 +176,19 @@ describe('日期本地化辅助', () => {
     expect(fmtDateLabel('2026-11-10', '2026-11-09', 'zh')).toBe('11月10日 周二（明天）');
     // today 为空 → 不带相对名
     expect(fmtDateLabel('2026-11-10', '', 'en')).toBe('11/10 Tue');
+  });
+
+  it('fmtDateLabel：新增五语言本地化风格', () => {
+    // 2026-11-10 是周二
+    expect(fmtDateLabel('2026-11-10', '2026-11-09', 'zhtw')).toBe('11月10日 週二（明天）');
+    expect(fmtDateLabel('2026-11-10', '2026-11-09', 'ja')).toBe('11/10 火（明日）');
+    expect(fmtDateLabel('2026-11-10', '2026-11-09', 'ko')).toBe('11/10 화 (내일)');
+    expect(fmtDateLabel('2026-11-10', '2026-11-09', 'es')).toBe('10/11 mar (mañana)');
+    expect(fmtDateLabel('2026-11-10', '2026-11-09', 'fr')).toBe('10/11 mar (demain)');
+    // 无相对名
+    expect(fmtDateLabel('2026-11-10', '', 'ja')).toBe('11/10 火');
+    expect(fmtDateLabel('2026-11-10', '', 'fr')).toBe('10/11 mar');
+    // 过去日
+    expect(fmtDateLabel('2026-11-08', '2026-11-09', 'ko')).toBe('11/8 일 (어제)');
   });
 });

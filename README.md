@@ -93,20 +93,20 @@ dsh 插件（`dsh-plugin/`）安装与用法见 [docs/08-dsh-plugin.md](docs/08-
 
 ## 多语言（i18n）
 
-前端全部界面文案集中在 `web/src/i18n/`：
+前端全部界面文案集中在 `web/src/i18n/`，现有 **7 种语言**：简体中文（zh，源语言）、繁體中文（zhtw）、日本語（ja）、한국어（ko）、English（en）、Español（es）、Français（fr）。
 
-- `zh.ts` — 源语言目录（唯一真源），扁平点号 key（`nav/day/month/project/yearly/cards/review/calendar/activity/chat/login/settings/common/toast/picker…`），值支持 `{n}` 插值。
-- `en.ts` — 英文目录，`Catalog<typeof zh>` 类型强制 key 与 zh 完全对齐（漏译编译不过，parity 测试兜底）。
-- `index.ts` — 运行时：`t(key, params?)`、`getLang()/setLang()`（localStorage `sa.lang`，默认 `zh`）、`onLangChange()`、`LANGS` 注册表、日期本地化辅助（`WEEKDAYS`/`MONTHS`/`fmtDateLabel`）。
+- `zh.ts` — 源语言目录（唯一真源，253 key），扁平点号 key（`nav/day/month/project/yearly/cards/review/calendar/activity/chat/login/settings/common/toast/picker…`），值支持 `{n}` 插值。
+- `zhtw.ts` / `ja.ts` / `ko.ts` / `en.ts` / `es.ts` / `fr.ts` — 各语言目录，`Catalog<typeof zh>` 类型强制 key 与 zh 完全对齐（漏译编译不过，parity 测试兜底：遍历全部 7 目录，key 集合与 zh 全等、值非空）。
+- `index.ts` — 运行时：`t(key, params?)`、`getLang()/setLang()`（localStorage `sa.lang`，默认 `zh`）、`onLangChange()`、`LANGS` 注册表（设置页语言组按此顺序渲染：zh、zh-TW、ja、ko、en、es、fr，label 为语言自称）、日期本地化辅助（`WEEKDAYS`/`MONTHS` 周日起始 7 项 + 12 月名 ×7 语言、`fmtDateLabel` 按语言习惯排版：zh `11月10日 周二（明天）`、zhtw `11月10日 週二（明天）`、ja `11/10 火（明日）`、ko `11/10 화 (내일)`、en `11/10 Tue (tomorrow)`、es/fr 日用月前 `10/11 mar (mañana)`）。
 
 语言入口在 **设置页**（`#/settings`，桌面左导航底部 / 移动「更多」sheet）；切换后当前视图、外壳导航、聊天面板立即重渲染并持久化。
 
-不翻译的数据边界：用户输入的一切内容（格子、清单、项目文本、change summary）、agent 回复正文、服务端 preview 标签。
+不翻译的数据边界：用户输入的一切内容（格子、清单、项目文本、change summary）、agent 回复正文、服务端 preview 标签。文案白名单：品牌名 SerAI Agenda、年历迷你月的英文月名副标题（装饰）、纸本模板标签 `TO DO LIST`（zh/zh-TW 保留英文原样，ja 作「TO DO リスト」，ko/es/fr 本地化）。
 
-### 加第三种语言（三步）
+### 加第八种语言（三步）
 
-1. 复制 `en.ts` → `fr.ts`（结构 = `zh.ts`），把值翻译成目标语言；在 `index.ts` 的 `Lang` 联合类型与 `CATALOGS` 注册。
-2. 在 `index.ts` 的 `LANGS` 加 `{ code: 'fr', label: 'Français' }`（label 用语言自称，不翻译）。
-3. 补 `WEEKDAYS.fr`（周日起始 7 项）与 `MONTHS.fr`（12 项）数组；`fmtDateLabel` 里非 `zh/en` 的格式分支按需扩展。
+1. 复制 `en.ts` → `xx.ts`（结构 = `zh.ts`），把值翻译成目标语言；在 `index.ts` 的 `Lang` 联合类型与 `CATALOGS` 注册。
+2. 在 `index.ts` 的 `LANGS` 加 `{ code: 'xx', label: '自称' }`（label 用语言自称，不翻译；设置页自动列出）。
+3. 补 `WEEKDAYS.xx`（周日起始 7 项）与 `MONTHS.xx`（12 项）数组；`fmtDateLabel` 加该语言的排版分支（`FULLWIDTH` 集合决定是否用全角括号）。
 
-跑 `pnpm test`——`i18n.parity` 会校验 key 集合与 zh 完全一致。
+跑 `pnpm test`——`i18n.parity` 会遍历全部语言校验 key 集合与 zh 完全一致、值非空。

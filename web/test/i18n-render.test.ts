@@ -42,7 +42,7 @@ vi.mock('../src/router.js', () => ({
   href: (r: { view: string; date?: string }) => `#/${r.view}${r.date ? '/' + r.date : ''}`,
 }));
 
-import { setLang } from '../src/i18n/index.js';
+import { setLang, LANGS } from '../src/i18n/index.js';
 import { render as renderDay } from '../src/views/day.js';
 import { render as renderSettings } from '../src/views/settings.js';
 
@@ -66,8 +66,12 @@ describe('英文渲染冒烟', () => {
     expect(html).toContain('Settings');
     expect(html).toContain('Language');
     expect(html).toContain('data-act="set-lang"');
-    // LANGS label 是语言自称（中文/English），属数据不属 UI 文案 → 排除后再断言
-    expect(html.replace(/中文/g, '')).not.toMatch(CJK);
+    // LANGS label 是语言自称（中文/繁體中文/日本語/한국어/…），属数据不属 UI 文案 → 排除后再断言
+    // （按 label 长度降序剥离：'中文' 是 '繁體中文' 的子串）
+    let stripped = html;
+    for (const { label } of [...LANGS].sort((a, b) => b.label.length - a.label.length))
+      stripped = stripped.split(label).join('');
+    expect(stripped).not.toMatch(CJK);
   });
 
   it('setLang("en") → 语言选项含 zh/en，当前语言高亮', async () => {
