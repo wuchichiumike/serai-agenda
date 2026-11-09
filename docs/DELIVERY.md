@@ -95,12 +95,12 @@
 ## 4. 待用户验收清单
 
 **真机 6 项**（详见 docs/DELIVERY-PHASE6.md）：
-1. `bash deploy/install.sh`（bootstrap server+tunnel LaunchAgent）后 `pnpm agenda doctor` 全 ✓
-2. 手机蜂窝访问 `https://agenda.serainetwork.com`：登录、编辑、实时看到桌面端修改
-3. tailnet 他机访问 `https://caelum.taila9ec07.ts.net`（需 ACCESS_MODE=both + serve + PUBLIC_ORIGINS，README 有步骤）
-4. 重启 Mac：服务自动恢复、tunnel 自动重连
-5. 生产库按 README「备份与恢复」五步演练数据完整
-6. dsh 会话内安装插件（`dsh plugin --profile desktop add <repo>/dsh-plugin`）→「明天下午4点加一个组会」→ 网页可见且来源徽章 dsh →「撤销刚才的修改」→ 消失
+1. [x] `bash deploy/install.sh` 已执行（2026-11-09 08:44，server+tunnel LaunchAgent 已 bootstrap）；`pnpm agenda doctor` **9/9 全 ✓**（08:47 复跑）。首装踩坑：launchd 首次启动因 TCC Desktop 授权检查慢启动约 70s，doctor 当时误报 3 ✗，kickstart 重启后正常。修复 2 项：`acf09da` doctor 第 5 项兼容 tailscale 1.104+（DNSName 移到 Self 下）；profile `pnpm-workspace.yaml` 固定 storeDir。
+2. [ ] 手机蜂窝访问 `https://agenda.serainetwork.com`：登录、编辑、实时看到桌面端修改（本机 curl 公网入口已 200+cf-ray，蜂窝需你手机验证）
+3. [x] tailnet 访问：`tailscale serve --bg --https=443` 已配置，`https://caelum.taila9ec07.ts.net/api/health` 返回 200；PUBLIC_ORIGINS 已含双域名，ACCESS_MODE=both
+4. [ ] 重启 Mac：服务自动恢复、tunnel 自动重连（需你重启验证）
+5. [x] 生产库备份恢复演练：哨兵A→manual 备份→哨兵B→bootout→移走 db→恢复备份→bootstrap→**A 还原、B 按时点丢弃**，DRILL PASS；历史库保留在 /tmp/agenda-recover-*；演练数据已清理
+6. [x] dsh 插件：`dsh plugin` CLI 被拒（desktop profile 归应用托管），经 plugin_manager 安装成功。真机修复 1 项：`adf4b97` tsdown 主构建把 @serai-agenda/shared 打进 lib/index.js（workspace 依赖在 profile 无链接）。新会话实测 4 轮：agenda_apply 写入→source=dsh→agenda_get_days 确认→agenda_undo→格子清空，全过。dsh 侧栏 Agenda 面板标签页需 GUI 目测
 
 ## 5. 已知限制（v1 范围外，docs/10「不做」清单）
 
