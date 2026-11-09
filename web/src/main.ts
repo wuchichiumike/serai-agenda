@@ -125,7 +125,10 @@ function shellHtml(): string {
         <div class="chat-title">日程助手</div>
         <div class="chat-sub">用自然语言修改日程，确认后才写入</div>
       </div>
-      <button class="ghost small" id="closeChat">✕</button>
+      <div class="chat-head-btns">
+        <button class="chat-new" id="newChat" title="开启新对话，当前对话将归档保留 7 天">＋ 新对话</button>
+        <button class="ghost small" id="closeChat">✕</button>
+      </div>
     </header>
     <div class="chat-body" id="chatBody"></div>
     <div class="chips" id="chips"></div>

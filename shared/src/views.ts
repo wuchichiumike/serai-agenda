@@ -286,6 +286,8 @@ export type ConversationBrief = { id: string; title: string; updatedAt: number }
 
 export type ConversationDetail = {
   id: string;
+  /** true = 已归档（「开启新对话」归档，7 天内可读，超期物理清理） */
+  archived: boolean;
   messages: ChatMessage[];
   proposals: ProposalView[];
 };

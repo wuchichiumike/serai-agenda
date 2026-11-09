@@ -16,6 +16,7 @@ import { undoChange } from '../binding.js';
 import * as embed from '../embed.js';
 import * as router from '../router.js';
 import * as store from '../store.js';
+import { toast } from '../ui/toast.js';
 import { esc } from '../ui/widgets.js';
 
 type Msg =
@@ -361,6 +362,9 @@ export function mount(): void {
     if (act === 'view') showResult(p);
   });
 
+  const newChat = document.getElementById('newChat') as HTMLButtonElement | null;
+  newChat?.addEventListener('click', () => void startNewChat(newChat));
+
   // agent 状态（Phase 4 后端已上线）；status 请求失败时防御性落到 rules 文案，保证有欢迎语
   void api
     .get<AgentStatus>('api/agent/status')
@@ -386,6 +390,41 @@ function greet(): void {
       : '你好，我可以帮你增删改日程。\n每次修改都会先生成「变更提案」，你确认后才会写入，写入后也可以撤销。\n\n（当前未配置 LLM，使用规则解析。）';
   msgs.push({ role: 'bot', text: intro });
   renderChat();
+}
+
+/* —— 开启新对话（[Chat-new]，docs/04 §网站agent）—— */
+
+/**
+ * 「＋ 新对话」：当前会话有用户消息 → POST 归档（服务端保留 7 天可读，
+ * 超期由 purge 物理清理）→ 清本地 → ensureConv 新建 + greet；
+ * 空会话只重置本地不发 archive。归档失败 → toast 报错并中止，
+ * 当前会话上下文（msgs/convId/localStorage）原样保留。
+ */
+async function startNewChat(btn: HTMLButtonElement): Promise<void> {
+  if (typing) return;
+  btn.disabled = true; // 防连点
+  try {
+    const hasUser = msgs.some((m) => m.role === 'user');
+    if (hasUser && convId) {
+      try {
+        await api.post<void>(`api/agent/conversations/${convId}/archive`, {});
+      } catch (e) {
+        toast(`归档失败：${e instanceof Error ? e.message : String(e)}`);
+        return; // 中止：不丢当前会话
+      }
+    }
+    msgs.length = 0;
+    convId = null;
+    localStorage.removeItem(CONV_KEY);
+    try {
+      await ensureConv();
+    } catch {
+      /* 新建会话失败：convId 为空，下次 send 的 ensureConv 会重试 */
+    }
+    greet();
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* —— 开合 —— */

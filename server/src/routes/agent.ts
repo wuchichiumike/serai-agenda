@@ -12,7 +12,7 @@ import type { AppCtx } from '../ctx.js';
 import { AppError, toErrorBody } from '../errors.js';
 import { authOf, requireAuth } from '../http/guards.js';
 import { openSse } from '../http/sse.js';
-import { runTurn, conversationExists, listChatMessages, MAX_USER_TEXT } from '../agent/runner.js';
+import { runTurn, listChatMessages, MAX_USER_TEXT } from '../agent/runner.js';
 import { getPersona } from '../agent/persona.js';
 import { applyProposal, discardProposal, listProposals } from '../agent/proposals.js';
 
@@ -41,9 +41,10 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppCtx): void {
   });
 
   app.get('/api/agent/conversations', { preHandler: ownerOnly }, (): ConversationBrief[] => {
+    // 归档会话不进列表（docs/04 §网站agent：最近 20 个活跃会话）
     return ctx.db
       .prepare(
-        'SELECT id, title, updated_at FROM agent_conversations ORDER BY updated_at DESC LIMIT 20',
+        'SELECT id, title, updated_at FROM agent_conversations WHERE archived_at IS NULL ORDER BY updated_at DESC LIMIT 20',
       )
       .all()
       .map((r) => r as { id: string; title: string; updated_at: number })
@@ -61,14 +62,36 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppCtx): void {
 
   app.get('/api/agent/conversations/:id', { preHandler: ownerOnly }, (req) => {
     const params = z.object({ id: Uuid }).parse(req.params);
-    if (!conversationExists(ctx.db, params.id))
-      throw new AppError('NotFound', '会话不存在');
+    const row = ctx.db
+      .prepare('SELECT archived_at FROM agent_conversations WHERE id = ?')
+      .get(params.id) as { archived_at: number | null } | undefined;
+    if (!row) throw new AppError('NotFound', '会话不存在');
+    // 归档会话 7 天内仍可读（超期由 purge 物理删，读到时只剩 404）
     return {
       id: params.id,
+      archived: row.archived_at !== null,
       messages: listChatMessages(ctx.db, params.id),
       proposals: listProposals(ctx.db, params.id),
     };
   });
+
+  app.post(
+    '/api/agent/conversations/:id/archive',
+    { preHandler: ownerOnly },
+    (req, reply) => {
+      const params = z.object({ id: Uuid }).parse(req.params);
+      const row = ctx.db
+        .prepare('SELECT archived_at FROM agent_conversations WHERE id = ?')
+        .get(params.id) as { archived_at: number | null } | undefined;
+      if (!row) throw new AppError('NotFound', '会话不存在');
+      // 幂等：已归档保持原时间戳，一律 204
+      if (row.archived_at === null)
+        ctx.db
+          .prepare('UPDATE agent_conversations SET archived_at = ? WHERE id = ?')
+          .run(ctx.clock.now(), params.id);
+      return reply.code(204).send();
+    },
+  );
 
   app.post(
     '/api/agent/conversations/:id/messages',

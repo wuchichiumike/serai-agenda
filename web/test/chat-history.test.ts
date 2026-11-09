@@ -95,11 +95,23 @@ function mountDom(): HTMLElement {
   return document.getElementById('chatBody')!;
 }
 
-async function freshChat(): Promise<{ mount: () => void; api: ApiMod }> {
+async function freshChat(): Promise<{
+  mount: () => void;
+  api: ApiMod;
+  toast: ReturnType<typeof vi.fn>;
+}> {
   vi.resetModules();
   const chat = await import('../src/panels/chat.js');
   const api = (await import('../src/api.js')) as unknown as ApiMod;
-  return { mount: chat.mount, api };
+  const { toast } = (await import('../src/ui/toast.js')) as unknown as {
+    toast: ReturnType<typeof vi.fn>;
+  };
+  // vi.mock 工厂结果跨用例复用（resetModules 不重建 spy），必须显式清掉
+  // 上一用例的实现与调用记录，否则 mock.calls 累积串扰。
+  api.get.mockReset();
+  api.post.mockReset();
+  toast.mockReset();
+  return { mount: chat.mount, api, toast };
 }
 
 function detailFixture(): Record<string, unknown> {
@@ -229,5 +241,83 @@ describe('ensureConv 失败路径（[Chat-fix] 健壮性）', () => {
     mount();
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('api/agent/conversations', {}));
     expect(localStorage.getItem('sa.conv')).toBe(NEW);
+  });
+});
+
+describe('「＋ 新对话」按钮（[Chat-new]）', () => {
+  const NEW = '33333333-3333-4333-8333-333333333333';
+
+  it('有用户消息的会话：点击 → 归档当前 → 新建会话 → 只剩欢迎语', async () => {
+    const body = mountDom();
+    localStorage.setItem('sa.conv', CONV);
+    const { mount, api } = await freshChat();
+    routeGet(api);
+    api.post.mockImplementation(async (path: string) => {
+      if (path === `api/agent/conversations/${CONV}/archive`) return undefined;
+      if (path === 'api/agent/conversations') return { id: NEW };
+      throw new Error(`unexpected POST ${path}`);
+    });
+
+    mount();
+    await vi.waitFor(() => expect(body.innerHTML).toContain('明天下午4点开组会'));
+
+    document.getElementById('newChat')!.click();
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(`api/agent/conversations/${CONV}/archive`, {}),
+    );
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('api/agent/conversations', {}),
+    );
+    expect(localStorage.getItem('sa.conv')).toBe(NEW); // 本地换绑新会话
+    await vi.waitFor(() => expect(body.innerHTML).toContain('你好，我可以帮你'));
+    expect(body.innerHTML).not.toContain('明天下午4点开组会'); // 旧历史不在新会话里
+    expect(body.querySelectorAll('.proposal')).toHaveLength(0);
+  });
+
+  it('空会话：点击只重置本地，不发 archive', async () => {
+    const body = mountDom();
+    const { mount, api } = await freshChat();
+    routeGet(api);
+    let n = 0;
+    const ids = [CONV, NEW];
+    api.post.mockImplementation(async (path: string) => {
+      if (path === 'api/agent/conversations') return { id: ids[n++] };
+      throw new Error(`unexpected POST ${path}`);
+    });
+
+    mount(); // 无 stored → 创建 CONV + 欢迎语（空会话）
+    await vi.waitFor(() => expect(body.innerHTML).toContain('你好，我可以帮你'));
+
+    document.getElementById('newChat')!.click();
+    await vi.waitFor(() => expect(localStorage.getItem('sa.conv')).toBe(NEW));
+    expect(api.post).not.toHaveBeenCalledWith(
+      `api/agent/conversations/${CONV}/archive`,
+      {},
+    ); // 空会话不归档
+  });
+
+  it('archive 失败 → toast 报错并中止：当前会话上下文与 localStorage 原样保留', async () => {
+    const body = mountDom();
+    localStorage.setItem('sa.conv', CONV);
+    const { mount, api, toast } = await freshChat();
+    routeGet(api);
+    api.post.mockImplementation(async (path: string) => {
+      if (path.includes('/archive'))
+        throw new api.ApiError('Internal', 500, '服务器开小差了');
+      throw new Error(`unexpected POST ${path}`);
+    });
+
+    mount();
+    await vi.waitFor(() => expect(body.innerHTML).toContain('明天下午4点开组会'));
+
+    const btn = document.getElementById('newChat') as HTMLButtonElement;
+    btn.click();
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('归档失败：服务器开小差了'),
+    );
+    expect(localStorage.getItem('sa.conv')).toBe(CONV); // 不丢当前会话
+    expect(body.innerHTML).toContain('明天下午4点开组会'); // 上下文原样
+    expect(api.post.mock.calls.filter((c) => c[0] === 'api/agent/conversations')).toHaveLength(0); // 未新建
+    expect(btn.disabled).toBe(false); // 中止后按钮恢复可点
   });
 });
