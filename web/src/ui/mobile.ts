@@ -127,22 +127,32 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
   /* 左右滑动切换 日/月/年（编辑中、横向滚动区内不触发；原型 touchstart/touchend） */
   let sw: { x: number; y: number; t: number } | null = null;
 
-  /* [Project-redesign p3] 详情行长按 500ms → 进入多选（勾选态）；点行切换选中 */
+  /* [Project-redesign p3] 详情行长按 500ms → 进入多选（勾选态）；点行切换选中。
+     [Project-v2 p4] 修复：真机上手指静置必然产生 1~2px 微抖 touchmove，
+     旧版「任何 touchmove 立即取消计时器」导致长按永远不生效。
+     现在以按下点为锚，位移超过 MLP_SLOP(10px) 才算移动（取消长按），
+     微抖不吞计时；纵向大幅滑动（翻页意图）仍即时取消。 */
   let mlp: ReturnType<typeof setTimeout> | null = null;
   let mlpFired = false;
+  let mlpStart: { x: number; y: number } | null = null;
+  const MLP_SLOP = 10;
   const mlpCancel = (): void => {
     if (mlp) {
       clearTimeout(mlp);
       mlp = null;
     }
+    mlpStart = null;
   };
   viewEl.addEventListener(
     'touchstart',
     (e) => {
       const row = (e.target as HTMLElement).closest<HTMLElement>('.pd-rowwrap .bullet');
       if (!row || e.touches.length !== 1) return;
+      const pt = e.touches[0];
+      if (!pt) return;
       mlpCancel();
       mlpFired = false;
+      mlpStart = { x: pt.clientX, y: pt.clientY };
       mlp = setTimeout(() => {
         mlpFired = true;
         mobileUi.multi.on = true;
@@ -154,7 +164,22 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
     },
     { passive: true },
   );
-  viewEl.addEventListener('touchmove', mlpCancel, { passive: true });
+  viewEl.addEventListener(
+    'touchmove',
+    (e) => {
+      const s = mlpStart;
+      const pt = e.touches[0];
+      if (
+        s &&
+        pt &&
+        Math.abs(pt.clientX - s.x) <= MLP_SLOP &&
+        Math.abs(pt.clientY - s.y) <= MLP_SLOP
+      )
+        return; // 静置微抖：不取消长按
+      mlpCancel();
+    },
+    { passive: true },
+  );
   viewEl.addEventListener('touchend', () => {
     mlpCancel();
     setTimeout(() => {

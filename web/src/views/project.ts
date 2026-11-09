@@ -195,10 +195,8 @@ function itemRow(
   id: string,
   scope: string,
   readonly: boolean,
-  groupTargets: number[],
 ): string {
   const filled = it.text.trim() !== '';
-  const moveKey = `${gi}-${i}`;
   const acts = readonly
     ? ''
     : filled
@@ -243,7 +241,6 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const flat = p.groups.flatMap((g) => g.items);
   const filled = flat.filter((x) => x.text.trim() !== '').length;
   const done = flat.filter((x) => x.done).length;
-  const groupTargets = p.groups.map((g) => g.grp);
   const today = store.me()?.today ?? '';
   const tp = parseYmd(today);
   const todayIdx = tp ? weekdaySundayFirst(tp.year, tp.month, tp.day) : -1;
@@ -315,7 +312,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
       </div>`;
       const rows = open
         ? g.items
-            .map((it) => itemRow(it, g.grp, it.idx, id, scope, archived, groupTargets))
+            .map((it) => itemRow(it, g.grp, it.idx, id, scope, archived))
             .join('') +
           (archived ? '' : [0, 1, 2].map((k) => ghostRow(g.grp, k, id, scope)).join(''))
         : '';
