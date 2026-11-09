@@ -13,6 +13,8 @@ import * as store from '../store.js';
 export const mobileUi = {
   /** 时间轴「全部 / 已填」过滤 */
   dayCompact: false,
+  /** 项目列表分段过滤（[Project-redesign p1]，桌面共用） */
+  projFilter: 'all' as 'all' | 'A' | 'B' | 'C',
   /** 0 = 阅读卡，1 = 电影卡 */
   cardsTab: 0 as 0 | 1,
   /** 月格选中日（YYYY-MM-DD），跨月导航时清空 */

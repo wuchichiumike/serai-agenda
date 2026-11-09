@@ -11,17 +11,24 @@ test('新建项目 → 删除 → toast 撤销 → 项目恢复（docs/10 §3.2-
   await login(page);
   await page.goto('/#/project');
   await expect(page.locator('[data-act="new-project"]')).toBeVisible({ timeout: 10_000 });
+  // [Project-redesign p1] 新建 2 步：＋新建 → 抽屉填标题 → 保存进详情
   await page.click('[data-act="new-project"]');
+  const drawer = page.locator('#newTitle');
+  await expect(drawer).toBeVisible({ timeout: 10_000 });
+  await drawer.fill('E2E 验收项目');
+  await page.click('[data-act="save-new-project"]');
   // 新建后进入项目详情，标题输入
   const title = page.locator('input.title-input');
   await expect(title).toBeVisible({ timeout: 10_000 });
+  await expect(title).toHaveValue('E2E 验收项目');
   await title.click();
   await title.fill('E2E 验收项目');
   await waitStatus(page, '已保存');
   const pid = page.url().split('/project/')[1];
   expect(pid).toBeTruthy();
 
-  // 删除：项目详情里的「删除项目」
+  // 删除：详情页 ⋯ 菜单里的「删除项目」
+  await page.click('[data-act="pd-menu"]');
   await page.click('[data-act="del-project"]');
   const toast = page.locator('#toast');
   await expect(toast).toContainText('已删除项目', { timeout: 10_000 });

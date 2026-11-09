@@ -589,3 +589,174 @@ body.embed .logout-btn { display: none; }
 .settings-opt { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
 .settings-opt.on { border-color: var(--ink); background: var(--accent-soft); font-weight: 600; }
 .settings-hint { margin-top: 10px; font-size: 12px; }
+
+/* ══ [Project-redesign p1] 项目页改版 ══════════════════════════════════════
+   列表 .plist-* / 详情 .pd-*；配色只用现有 CSS 变量。
+   桌面规则包在 min-width:769px（移动段在文件末尾的 max-width:768px 追加，
+   源序在后保证移动覆盖生效）。 */
+@media (min-width: 769px) {
+  .proj-wrap { grid-template-columns: 320px minmax(0, 1fr); align-items: start; gap: 22px; }
+  .plist { position: sticky; top: 0; max-height: calc(100vh - 110px); overflow: auto; min-width: 0; }
+  .pd-main { min-width: 0; }
+  .pd { max-width: 720px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 22px 12px; }
+
+  .plist-bar { position: sticky; top: 0; z-index: 3; display: flex; gap: 8px; align-items: center; background: var(--paper); padding: 2px 0 8px; }
+  .plist-seg { display: flex; flex: 1; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .plist-seg button { flex: 1; border: 0; background: none; padding: 6px 0; font-size: 13px; color: var(--ink-2); }
+  .plist-seg button.on { background: var(--ink); color: var(--paper); font-weight: 600; }
+  .plist-new { flex: none; border: 1px dashed var(--line); background: var(--card); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: var(--ink-2); }
+  .plist-new:hover { border-color: var(--ink-3); color: var(--ink); }
+  .plist-newbox { display: flex; gap: 6px; margin: 0 0 10px; }
+  .new-title-input { flex: 1; min-width: 0; border: 1px solid var(--ink); border-radius: 10px; padding: 7px 10px; background: var(--card); outline: none; }
+  .plist-group { margin-bottom: 4px; }
+  .plist-ghead { width: 100%; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 4px 6px; font-size: 12px; color: var(--ink-3); font-weight: 600; letter-spacing: 1px; }
+  .plist-ghead:hover { color: var(--ink-2); }
+  .plist-cnt { font-weight: 400; }
+  .pd-chev { margin-left: auto; transition: transform .15s; color: var(--ink-3); }
+  .pd-chev.up { transform: rotate(180deg); }
+  .plist-empty { padding: 18px 4px; text-align: center; }
+
+  .prow-wrap { position: relative; }
+  .prow { width: 100%; text-align: left; display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; }
+  .prow:hover { border-color: var(--ink-3); }
+  .prow.active { border-color: var(--ink); box-shadow: var(--shadow); }
+  .prow-main { flex: 1; min-width: 0; display: block; }
+  .prow-title { display: block; font-family: var(--serif); font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow-recur { color: var(--accent); margin-right: 4px; }
+  .prow-sub { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); margin-top: 2px; min-height: 13px; }
+  .prow-sep { color: var(--dot); }
+  .prow-mood { display: inline-flex; }
+  .prow-mood svg { width: 12px; height: 12px; display: block; }
+  .prow-ring { flex: none; display: block; }
+
+  .pd-head { position: relative; }
+  .pd-row1 { display: flex; align-items: center; gap: 6px; }
+  .pd-title { margin-bottom: 0; }
+  .pd-menu-btn { flex: none; border: 0; background: none; font-size: 18px; color: var(--ink-3); width: 32px; height: 32px; border-radius: 8px; }
+  .pd-menu-btn:hover { background: var(--paper-2); color: var(--ink); }
+  .pd-scrim { position: fixed; inset: 0; z-index: 29; }
+  .pd-menu { position: absolute; right: 0; top: 38px; z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 150px; padding: 4px; }
+  .pd-menu button { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+  .pd-menu button:hover { background: var(--paper-2); }
+  .pd-menu button[disabled] { color: var(--ink-3); cursor: default; }
+  .pd-menu .pd-menu-del { color: #9a4434; }
+  .pd-row2 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .pd-priowrap { position: relative; }
+  .pd-priopop { display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; gap: 4px; }
+  .pd-priowrap:hover .pd-priopop { display: flex; }
+  .pd-priopop.open { display: flex; }
+  .pd-priopop button { width: 36px; height: 30px; border: 0; background: none; border-radius: 8px; font-weight: 700; color: var(--ink-2); }
+  .pd-priopop button.on { background: var(--accent-soft); color: var(--accent); }
+  .pd-mood .icon-row { display: flex; gap: 2px; }
+  .pd-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+
+  .pd-band { display: flex; align-items: center; gap: 8px; padding: 10px 0 6px; }
+  .pd-band-g { display: flex; gap: 3px; }
+  .pd-band-g + .pd-band-g { margin-left: 2px; }
+  .pd-cell { width: 13px; height: 13px; border-radius: 3px; border: 1.5px solid var(--dot); background: none; padding: 0; }
+  .pd-cell.lit { border-color: var(--ink-3); }
+  .pd-cell.on { background: var(--accent); border-color: var(--accent); }
+  .pd-band-count { font-size: 12px; color: var(--ink-3); margin-left: auto; }
+
+  .pd-sec { border-top: 1px dashed var(--line); padding: 10px 0 4px; }
+  .pd-sec-head { display: flex; align-items: center; justify-content: space-between; }
+  .pd-sec-t { font-family: var(--serif); font-weight: 600; font-size: 15px; }
+  .pd-toggle { border: 0; background: none; color: var(--accent); font-size: 12px; padding: 2px 6px; }
+  .pd-sec textarea { width: 100%; margin-top: 6px; }
+  .pd-group-head { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 9px 2px 4px; font-family: var(--serif); font-weight: 600; font-size: 14px; color: var(--ink-2); }
+  .pd-group-head .pd-chev { margin-left: 0; }
+  .pd-group-cnt { font-size: 12px; color: var(--ink-3); font-family: var(--font); font-weight: 400; }
+  .pd-acts { display: none; gap: 4px; margin-left: auto; flex: none; }
+  .bullet:hover .pd-acts { display: inline-flex; }
+  .pd-act-btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; font-size: 11px; padding: 2px 8px; color: var(--ink-2); }
+  .pd-act-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+  .pd-movepop { display: inline-flex; gap: 4px; margin-left: auto; flex: none; }
+  .pd-movepop button { border: 1px solid var(--ink); background: var(--card); border-radius: 8px; font-size: 11px; padding: 2px 8px; }
+  .pd-sum-prev { display: block; width: 100%; text-align: left; border: 0; background: none; font-size: 14px; color: var(--ink-2); padding: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd-sum-prev.empty { color: var(--ink-3); }
+  .pd-week { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--line); padding: 10px 0 4px; margin-top: 6px; }
+  .pd-week-lbl { font-size: 12px; color: var(--ink-3); }
+  .weekdays span.today { box-shadow: inset 0 0 0 1.5px var(--warm); }
+  .pd-rowwrap.flash { animation: pdFlash 1.3s ease; border-radius: 8px; }
+  @keyframes pdFlash { 0%, 60% { background: var(--accent-soft); } 100% { background: none; } }
+}
+
+/* —— [Project-redesign p1] 移动段（追加在 768 断点内，源序覆盖上方）—— */
+@media (max-width: 768px) {
+  .plist { display: flex; flex-direction: column; gap: 4px; }
+  .plist-bar { position: sticky; top: calc(var(--sat, 0px)); z-index: 6; display: flex; gap: 8px; align-items: center; background: var(--paper); padding: 4px 0 8px; }
+  .plist-seg { flex: 1; display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+  .plist-seg button { flex: 1; border: 0; background: none; padding: 9px 0; font-size: 14px; color: var(--ink-2); }
+  .plist-seg button.on { background: var(--ink); color: var(--paper); font-weight: 600; }
+  .plist-new { flex: none; border: 1px dashed var(--line); background: var(--card); border-radius: 12px; padding: 8px 12px; font-size: 14px; color: var(--ink-2); }
+  .plist-newbox { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h, 58px) + var(--sab, 0px)); z-index: 40; background: var(--card); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 12px 14px calc(12px + var(--kb, 0px)); display: flex; gap: 8px; box-shadow: 0 -8px 30px rgba(40, 34, 26, .18); }
+  .new-title-input { flex: 1; min-width: 0; border: 1px solid var(--ink); border-radius: 10px; padding: 9px 10px; background: var(--paper-2); outline: none; font-size: 16px; }
+  .plist-ghead { width: 100%; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 10px 4px 8px; font-size: 13px; color: var(--ink-3); font-weight: 600; letter-spacing: 1px; }
+  .pd-chev { margin-left: auto; transition: transform .15s; color: var(--ink-3); }
+  .pd-chev.up { transform: rotate(180deg); }
+  .plist-empty { padding: 26px 4px; text-align: center; }
+
+  .prow-wrap { position: relative; overflow: hidden; border-radius: 14px; margin-bottom: 8px; }
+  .prow { width: 100%; text-align: left; display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 12px 14px; transition: transform .18s ease; position: relative; z-index: 1; }
+  .prow.swiped { transform: translateX(-84px); }
+  .prow-main { flex: 1; min-width: 0; display: block; }
+  .prow-title { display: block; font-family: var(--serif); font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow-recur { color: var(--accent); margin-right: 4px; }
+  .prow-sub { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); margin-top: 3px; min-height: 14px; }
+  .prow-sep { color: var(--dot); }
+  .prow-mood { display: inline-flex; }
+  .prow-mood svg { width: 12px; height: 12px; display: block; }
+  .prow-ring { flex: none; display: block; }
+
+  .pd { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 8px; }
+  .pd-head { position: relative; }
+  .pd-row1 { display: flex; align-items: center; gap: 4px; }
+  .pd-back { flex: none; border: 0; background: none; font-size: 24px; line-height: 1; color: var(--ink-2); width: 30px; height: 34px; padding: 0; }
+  .pd-menu-btn { flex: none; border: 0; background: none; font-size: 20px; color: var(--ink-3); width: 36px; height: 36px; border-radius: 10px; }
+  .pd-scrim { position: fixed; inset: 0; z-index: 29; }
+  .pd-menu { position: absolute; right: 0; top: 40px; z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 160px; padding: 4px; }
+  .pd-menu button { border: 0; background: none; text-align: left; padding: 11px 12px; border-radius: 8px; font-size: 15px; min-height: 44px; }
+  .pd-menu button[disabled] { color: var(--ink-3); }
+  .pd-menu .pd-menu-del { color: #9a4434; }
+  .pd-row2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; }
+  .pd-priowrap { position: relative; }
+  .pd-priopop { display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; gap: 4px; }
+  .pd-priopop.open { display: flex; }
+  .pd-priopop button { width: 44px; height: 38px; border: 0; background: none; border-radius: 8px; font-weight: 700; color: var(--ink-2); }
+  .pd-priopop button.on { background: var(--accent-soft); color: var(--accent); }
+  .pd-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .pd-date .meta-input { font-size: 14px; }
+
+  .pd-band { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; }
+  .pd-band-g { display: flex; gap: 3px; }
+  .pd-band-g + .pd-band-g { margin-left: 2px; }
+  .pd-cell { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--dot); background: none; padding: 0; }
+  .pd-cell.lit { border-color: var(--ink-3); }
+  .pd-cell.on { background: var(--accent); border-color: var(--accent); }
+  .pd-band-count { font-size: 12px; color: var(--ink-3); margin-left: auto; }
+
+  .pd-sec { border-top: 1px dashed var(--line); padding: 10px 0 6px; }
+  .pd-sec-head { display: flex; align-items: center; justify-content: space-between; }
+  .pd-sec-t { font-family: var(--serif); font-weight: 600; font-size: 15px; }
+  .pd-toggle { border: 0; background: none; color: var(--accent); font-size: 13px; padding: 6px 8px; }
+  .pd-sec textarea { width: 100%; margin-top: 4px; }
+  .pd-group-head { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 12px 2px 6px; font-family: var(--serif); font-weight: 600; font-size: 15px; color: var(--ink-2); }
+  .pd-group-head .pd-chev { margin-left: 0; }
+  .pd-group-cnt { font-size: 12px; color: var(--ink-3); font-family: var(--font); font-weight: 400; }
+  /* 行左滑露出「移组 / 删除」（.prow 列表行左滑见二期归档；详情行滑出右侧动作区） */
+  .pd-rowwrap { position: relative; overflow: hidden; border-radius: 10px; }
+  .pd-rowwrap .bullet { position: relative; z-index: 1; background: var(--card); transition: transform .18s ease; }
+  .pd-rowwrap .bullet.swiped { transform: translateX(-124px); }
+  .pd-acts { display: inline-flex; gap: 4px; margin-left: auto; flex: none; opacity: 0; transition: opacity .12s; }
+  .pd-rowwrap .bullet.swiped .pd-acts, .pd-rowwrap:focus-within .pd-acts { opacity: 1; }
+  .pd-act-btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; font-size: 12px; padding: 4px 9px; color: var(--ink-2); min-height: 28px; }
+  .pd-movepop { display: inline-flex; gap: 4px; margin-left: auto; flex: none; }
+  .pd-movepop button { border: 1px solid var(--ink); background: var(--card); border-radius: 8px; font-size: 12px; padding: 4px 10px; min-height: 30px; }
+  .pd-sum-prev { display: block; width: 100%; text-align: left; border: 0; background: none; font-size: 15px; color: var(--ink-2); padding: 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd-sum-prev.empty { color: var(--ink-3); }
+  .pd-week { position: sticky; bottom: calc(var(--tab-h, 58px) + var(--sab, 0px)); display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); background: var(--card); margin: 8px -14px -12px; padding: 10px 14px calc(10px + var(--sab, 0px)); z-index: 4; border-radius: 0 0 var(--radius) var(--radius); }
+  .pd-week-lbl { font-size: 12px; color: var(--ink-3); }
+  .weekdays span.today { box-shadow: inset 0 0 0 1.5px var(--warm); }
+  .pd-rowwrap.flash { animation: pdFlash 1.3s ease; }
+  @keyframes pdFlash { 0%, 60% { background: var(--accent-soft); } 100% { background: none; } }
+}

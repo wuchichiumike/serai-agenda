@@ -48,12 +48,14 @@ export const weekdays = (
   bindPrefix?: string,
   scope?: string,
   mask?: number,
+  todayIdx?: number,
 ): string =>
   `<div class="weekdays"${mask !== undefined ? ` data-mask="${mask}"` : ''}>${WD.map((w, i) => {
     const on = Array.isArray(activeIdx) ? activeIdx[i] : activeIdx === i;
+    const today = todayIdx !== undefined && todayIdx === i ? ' today' : '';
     return bindPrefix
-      ? `<span class="${on ? 'on' : ''}" data-act="toggle" data-bind="${bindPrefix}:${i}" data-scope="${scope ?? ''}" style="cursor:pointer">${w}</span>`
-      : `<span class="${on ? 'on' : ''}">${w}</span>`;
+      ? `<span class="${on ? 'on' : ''}${today}" data-act="toggle" data-bind="${bindPrefix}:${i}" data-scope="${scope ?? ''}" style="cursor:pointer">${w}</span>`
+      : `<span class="${on ? 'on' : ''}${today}">${w}</span>`;
   }).join('')}</div>`;
 
 /** 列表行（todo / wish / shopping 通用；ghost = 占位行） */

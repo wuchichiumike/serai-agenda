@@ -1,133 +1,321 @@
 /**
- * 项目视图（prototype views.project 原样迁移；列表来自 store.projects()，
- * 「＋ 新建项目」生成 project.create（id 客户端生成）后跳转，删除走 confirm +
- * toast 撤销（docs/06 §6））。
+ * 项目视图（[Project-redesign p1] 改版）：
+ * 列表 = 粘性分段（全部/A/B/C）＋「＋ 新建」（2 步：抽屉填标题 → 保存即
+ * project.create(带 title) + 进详情）＋ 分组（逾期 / 本周到期 / 以后 / 无期限，
+ * 折叠态记 localStorage 'sa.projGroups'）＋ 索引卡行（标题 + 小字 + 进度环）。
+ * 详情 = 单页纸五段（页眉 / 进度带 / 事项目标 / 三组清单 / 事项小结）+ 星期条。
+ * 写入全部走既有 data-bind / data-act 协议（binding.ts），本模块只产 HTML 与
+ * 视图本地状态（ui/projstate.ts）。
  */
 
-import type { Project } from '@serai-agenda/shared/views';
+import type { Project, ProjectBrief } from '@serai-agenda/shared/views';
+import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
 import type { Route } from '../router.js';
 import * as store from '../store.js';
-import { t } from '../i18n/index.js';
+import { t, type TKey } from '../i18n/index.js';
 import { MOODS, moodNames } from '../ui/icons.js';
+import {
+  isDetailGroupOpen,
+  isGroupCollapsed,
+  projUi,
+  summaryToastOnce,
+} from '../ui/projstate.js';
+import { toast } from '../ui/toast.js';
 import { WD, esc, iconRow, weekdays } from '../ui/widgets.js';
 
-export async function render(route: Route): Promise<string> {
+/** 列表行 = ProjectBrief + 从详情缓存派生的 mood / weekMask（ProjectBrief 协议不变） */
+export type ProjRow = ProjectBrief & {
+  mood: number | null;
+  weekMask: number;
+};
+
+async function loadRows(): Promise<ProjRow[]> {
   const list = await store.projects();
-  const id = route.id ?? list[0]?.id ?? null;
+  const fulls = await Promise.all(
+    list.map((x) => store.project(x.id).catch(() => null)),
+  );
+  return list.map((x, i) => ({
+    ...x,
+    mood: fulls[i]?.mood ?? null,
+    weekMask: fulls[i]?.weekMask ?? 0,
+  }));
+}
 
-  const listHtml = `<div class="proj-list">${list
-    .map(
-      (x) => `<button class="proj-item ${id === x.id ? 'active' : ''}" data-act="pick-project" data-id="${x.id}">
-      <div class="pt">${esc(x.title || t('project.untitled'))}</div>
-      <div class="pm">${t('project.priorityLabel')} ${x.priority} · ${x.date || t('project.noDate')} · ${x.doneCount}/${x.filledCount}</div></button>`,
-    )
-    .join('')}<button class="add-row" data-act="new-project">${t('project.newBtn')}</button></div>`;
+export type GroupKey = 'overdue' | 'week' | 'later' | 'nodate';
 
-  if (!id) return `<div class="proj-wrap">${listHtml}<div class="sheet muted">${t('project.empty')}</div></div>`;
+const GROUP_META: { key: GroupKey; labelKey: TKey; defaultOpen: boolean }[] = [
+  { key: 'overdue', labelKey: 'project.groupOverdue', defaultOpen: true },
+  { key: 'week', labelKey: 'project.groupThisWeek', defaultOpen: true },
+  { key: 'later', labelKey: 'project.groupLater', defaultOpen: false },
+  { key: 'nodate', labelKey: 'project.groupNoDate', defaultOpen: false },
+];
 
-  let p: Project;
-  try {
-    p = await store.project(id);
-  } catch {
-    return `<div class="proj-wrap">${listHtml}<div class="sheet muted">${t('project.missing')}</div></div>`;
+/** 今天所在周的周日（周日为一周结束） */
+export function weekSundayOf(today: string): string {
+  const p = parseYmd(today);
+  if (!p) return today;
+  const dow = weekdaySundayFirst(p.year, p.month, p.day);
+  return addDays(today, (7 - dow) % 7) ?? today;
+}
+
+/** 分组：逾期（date<today）/ 本周到期（today≤date≤本周日）/ 以后（更晚）/ 无期限 */
+export function groupProjects(
+  rows: ProjRow[],
+  today: string,
+): Record<GroupKey, ProjRow[]> {
+  const sun = weekSundayOf(today);
+  const out: Record<GroupKey, ProjRow[]> = {
+    overdue: [],
+    week: [],
+    later: [],
+    nodate: [],
+  };
+  for (const r of rows) {
+    if (!r.date) out.nodate.push(r);
+    else if (r.date < today) out.overdue.push(r);
+    else if (r.date <= sun) out.week.push(r);
+    else out.later.push(r);
   }
-  const scope = `project:${id}`;
-  const b = (path: string): string => `project:${id}:${path}`;
-  const week = WD.map((_, i) => ((p.weekMask >> i) & 1) === 1);
-  const group = (g: Project['items'][number], gi: number): string =>
-    `<div style="margin-bottom:14px"><div class="group-num">${gi + 1}</div>${g
-      .map(
-        (it, i) => `
-    <div class="bullet ${it.done ? 'done' : ''}">
-      <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}"></button>
-      <input value="${esc(it.text)}" data-bind="pitem:${id}:${gi}:${i}:text" data-scope="${scope}">
-    </div>`,
-      )
-      .join('')}</div>`;
+  return out;
+}
 
-  return `
-  <div class="proj-wrap">
-    ${listHtml}
-    <div class="sheet">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        ${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}
-        <span style="font-family:var(--serif);font-size:20px;font-weight:600">${t('project.sectionLabel')}</span>
-      </div>
-      <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
-      <div class="proj-meta">
-        <span class="prio" data-act="cycle-prio" data-prio="${p.priority}" style="cursor:pointer" title="${t('project.prioHint')}">${t('project.priorityLabel')} ${p.priority}</span>
-        <label class="muted">${t('project.dateLabel')} <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
-        <button class="ghost small" data-act="del-project" data-id="${id}" style="margin-left:auto">${t('project.del')}</button>
-      </div>
-      <div class="proj-body">
-        <div class="stack">
-          <div class="sheet" style="box-shadow:none"><div class="sheet-title">${t('project.goals')}</div>
-            <textarea class="free lined" rows="7" data-bind="${b('goals')}" data-scope="${scope}">${esc(p.goals)}</textarea></div>
-          <div class="sheet" style="box-shadow:none"><div class="sheet-title">${t('project.summary')}</div>
-            <textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}">${esc(p.summary)}</textarea></div>
-        </div>
-        <div>${p.items.map((g, gi) => group(g, gi)).join('')}</div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;margin-top:6px">${weekdays(week, b('week'), scope, p.weekMask)}</div>
+const mmdd = (d: string): string => d.slice(5).replace('-', '/');
+
+/** 24px 迷你进度环；filled=0 显示空环 */
+export function ringSvg(done: number, filled: number): string {
+  const r = 10;
+  const c = 2 * Math.PI * r;
+  const pct = filled > 0 ? Math.min(1, done / filled) : 0;
+  const arc =
+    filled > 0 && pct > 0
+      ? `<circle cx="12" cy="12" r="${r}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(c * pct).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 12 12)"/>`
+      : '';
+  return `<svg class="prow-ring" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="${r}" fill="none" stroke="var(--line)" stroke-width="2.5"/>${arc}</svg>`;
+}
+
+const moodMini = (mood: number | null): string =>
+  mood !== null && MOODS[mood]
+    ? `<span class="prow-mood">${MOODS[mood]}</span>`
+    : '';
+
+function rowHtml(r: ProjRow, activeId: string | null): string {
+  const recur =
+    r.weekMask !== 0
+      ? `<span class="prow-recur" title="${t('project.week')}">↻</span>`
+      : '';
+  const parts: string[] = [];
+  if (r.date) parts.push(t('project.dueShort', { d: mmdd(r.date) }));
+  const mood = moodMini(r.mood);
+  if (mood) parts.push(mood);
+  parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
+  const subHtml = parts.join('<span class="prow-sep">·</span>');
+  return `<div class="prow-wrap" data-id="${r.id}"><button class="prow ${activeId === r.id ? 'active' : ''}" data-act="pick-project" data-id="${r.id}">
+    <span class="prow-main">
+      <span class="prow-title">${recur}${esc(r.title || t('project.untitled'))}</span>
+      <span class="prow-sub">${subHtml}</span>
+    </span>
+    ${ringSvg(r.doneCount, r.filledCount)}
+  </button></div>`;
+}
+
+function listPanel(rows: ProjRow[], activeId: string | null): string {
+  const today = store.me()?.today ?? '';
+  const filtered =
+    projUi.filter === 'all'
+      ? rows
+      : rows.filter((r) => r.priority === projUi.filter);
+  const groups = groupProjects(filtered, today);
+  const seg = (v: 'all' | 'A' | 'B' | 'C', label: string): string =>
+    `<button class="${projUi.filter === v ? 'on' : ''}" data-act="proj-filter" data-v="${v}">${label}</button>`;
+  const bar = `<div class="plist-bar">
+    <div class="plist-seg">${seg('all', t('project.filterAll'))}${seg('A', 'A')}${seg('B', 'B')}${seg('C', 'C')}</div>
+    <button class="plist-new" data-act="new-project">${t('project.newShort')}</button>
+  </div>`;
+  const newBox = projUi.newOpen
+    ? `<div class="plist-newbox">
+        <input id="newTitle" class="new-title-input" placeholder="${t('project.namePh')}" autocomplete="off">
+        <button class="primary" data-act="save-new-project">${t('project.save')}</button>
+        <button class="ghost" data-act="cancel-new-project">${t('project.cancel')}</button>
+      </div>`
+    : '';
+  const body = GROUP_META.map((meta) => {
+    const list = groups[meta.key];
+    if (list.length === 0) return '';
+    const collapsed = isGroupCollapsed(meta.key, meta.defaultOpen);
+    return `<section class="plist-group">
+      <button class="plist-ghead" data-act="proj-group" data-g="${meta.key}" data-def="${meta.defaultOpen ? 1 : 0}">
+        <span>${t(meta.labelKey)}</span><span class="plist-cnt">${list.length}</span><span class="pd-chev ${collapsed ? '' : 'up'}">⌄</span>
+      </button>
+      ${collapsed ? '' : `<div class="plist-gbody">${list.map((r) => rowHtml(r, activeId)).join('')}</div>`}
+    </section>`;
+  }).join('');
+  const empty =
+    filtered.length === 0
+      ? `<div class="plist-empty muted">${t('project.empty')}</div>`
+      : '';
+  return `${bar}${newBox}${body}${empty}`;
+}
+
+function itemRow(
+  it: Project['items'][number][number],
+  gi: number,
+  i: number,
+  id: string,
+  scope: string,
+): string {
+  const filled = it.text.trim() !== '';
+  const moveKey = `${gi}-${i}`;
+  const acts =
+    projUi.movePick === moveKey
+      ? `<span class="pd-movepop">${[0, 1, 2]
+          .filter((x) => x !== gi)
+          .map(
+            (x) =>
+              `<button data-act="move-to" data-id="${id}" data-g="${gi}" data-i="${i}" data-to="${x}">${t('project.groupN', { n: x + 1 })}</button>`,
+          )
+          .join('')}<button data-act="move-cancel" aria-label="${t('common.close')}">✕</button></span>`
+      : filled
+        ? `<span class="pd-acts">
+            <button class="pd-act-btn" data-act="move-item" data-g="${gi}" data-i="${i}">${t('project.move')}</button>
+            <button class="pd-act-btn" data-act="del-pitem" data-id="${id}" data-g="${gi}" data-i="${i}" aria-label="${t('common.delete')}">✕</button>
+          </span>`
+        : '';
+  return `<div class="pd-rowwrap" data-row="${gi}-${i}">
+    <div class="bullet ${it.done ? 'done' : ''}">
+      <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}" aria-label="${t('common.done')}"></button>
+      <input value="${esc(it.text)}" data-bind="pitem:${id}:${gi}:${i}:text" data-scope="${scope}" placeholder="${t('project.itemPh')}">
+      ${acts}
     </div>
   </div>`;
 }
 
-/** 手机版（Phone browsing views.project）：横向项目 chips + 单列 sheet 堆叠 */
-export async function renderMobile(route: Route): Promise<string> {
-  const list = await store.projects();
-  const id = route.id ?? list[0]?.id ?? null;
-
-  const chips = `<div class="chips-scroll">${list
+function detailPanel(p: Project, opts: { mobile: boolean }): string {
+  const id = p.id;
+  const scope = `project:${id}`;
+  const b = (path: string): string => `project:${id}:${path}`;
+  const week = WD.map((_, i) => ((p.weekMask >> i) & 1) === 1);
+  const flat = p.items.flat();
+  const filled = flat.filter((x) => x.text.trim() !== '').length;
+  const done = flat.filter((x) => x.done).length;
+  const today = store.me()?.today ?? '';
+  const tp = parseYmd(today);
+  const todayIdx = tp ? weekdaySundayFirst(tp.year, tp.month, tp.day) : -1;
+  const menu = projUi.menuOpen
+    ? `<div class="pd-scrim" data-act="pd-menu"></div>
+      <div class="pd-menu">
+        <button disabled title="${t('project.soon')}">${t('project.archiveDone')}</button>
+        <button class="pd-menu-del" data-act="del-project" data-id="${id}">${t('project.del')}</button>
+      </div>`
+    : '';
+  const prioPop = `<span class="pd-priopop ${projUi.prioPick ? 'open' : ''}">${['A', 'B', 'C']
     .map(
-      (x) => `<button class="pchip ${id === x.id ? 'active' : ''}" data-act="pick-project" data-id="${x.id}">
-      <div class="pt">${esc(x.title || t('project.untitled'))}</div>
-      <div class="pm">${x.priority} · ${x.doneCount}/${x.filledCount}${x.date ? ` · ${x.date.slice(5).replace('-', '/')}` : ''}</div></button>`,
+      (x) =>
+        `<button class="${x === p.priority ? 'on' : ''}" data-act="prio-pick" data-v="${x}" data-bind="${b('priority')}" data-scope="${scope}">${x}</button>`,
     )
-    .join('')}<button class="pchip add" data-act="new-project">${t('project.newShort')}</button></div>`;
+    .join('')}</span>`;
+  const band = `<div class="pd-band">
+    ${p.items
+      .map(
+        (g, gi) =>
+          `<span class="pd-band-g">${g
+            .map((it, i) => {
+              const lit = it.text.trim() !== '';
+              return `<button class="pd-cell ${it.done ? 'on' : lit ? 'lit' : ''}" data-act="pd-jump" data-g="${gi}" data-i="${i}" aria-label="${t('project.groupN', { n: gi + 1 })} ${i + 1}"></button>`;
+            })
+            .join('')}</span>`,
+      )
+      .join('')}
+    <span class="pd-band-count">${done}/${filled}</span>
+  </div>`;
+  const groups = p.items
+    .map((g, gi) => {
+      const gf = g.filter((x) => x.text.trim() !== '').length;
+      const open = isDetailGroupOpen(id, gi, gf);
+      return `<div class="pd-group">
+        <button class="pd-group-head" data-act="pd-group" data-id="${id}" data-g="${gi}" data-filled="${gf}">
+          <span>${t('project.groupN', { n: gi + 1 })}</span><span class="pd-group-cnt">${gf}/5</span><span class="pd-chev ${open ? 'up' : ''}">⌄</span>
+        </button>
+        ${open ? g.map((it, i) => itemRow(it, gi, i, id, scope)).join('') : ''}
+      </div>`;
+    })
+    .join('');
+  const firstLine = p.summary.split('\n')[0] ?? '';
+  const summary = projUi.summaryOpen
+    ? `<textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}" placeholder="${t('project.summaryPh')}">${esc(p.summary)}</textarea>`
+    : `<button class="pd-sum-prev ${firstLine ? '' : 'empty'}" data-act="pd-summary">${esc(firstLine) || t('project.summaryPh')}</button>`;
+  return `<div class="pd">
+    <div class="pd-head">
+      <div class="pd-row1">
+        ${opts.mobile ? `<button class="pd-back" data-act="proj-back" aria-label="${t('project.back')}">‹</button>` : ''}
+        <input class="title-input pd-title" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
+        <button class="pd-menu-btn" data-act="pd-menu" aria-label="${t('project.menu')}">⋯</button>
+      </div>
+      ${menu}
+      <div class="pd-row2">
+        <span class="pd-priowrap"><button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}" title="${t('project.prioHint')}">${t('project.priorityLabel')} ${p.priority}</button>${prioPop}</span>
+        <span class="pd-mood">${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}</span>
+        <label class="pd-date"><span class="muted">${t('project.dateLabel')}</span> <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
+      </div>
+    </div>
+    ${band}
+    <div class="pd-sec pd-goal">
+      <div class="pd-sec-head"><span class="pd-sec-t">${t('project.goals')}</span>
+        <button class="pd-toggle" data-act="pd-goals">${projUi.goalsOpen ? t('project.collapse') : t('project.expand')}</button></div>
+      <textarea class="free lined" rows="${projUi.goalsOpen ? 10 : 3}" data-bind="${b('goals')}" data-scope="${scope}" placeholder="${t('project.goalsPh')}">${esc(p.goals)}</textarea>
+    </div>
+    <div class="pd-sec pd-groups">${groups}</div>
+    <div class="pd-sec pd-sum">
+      <div class="pd-sec-head"><span class="pd-sec-t">${t('project.summary')}</span>
+        <button class="pd-toggle" data-act="pd-summary">${projUi.summaryOpen ? t('project.collapse') : t('project.expand')}</button></div>
+      ${summary}
+    </div>
+    <div class="pd-week">
+      <span class="pd-week-lbl">${t('project.week')} <span class="muted">${t('project.weekHint')}</span></span>
+      ${weekdays(week, b('week'), scope, p.weekMask, todayIdx)}
+    </div>
+    ${opts.mobile ? `<button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>` : ''}
+  </div>`;
+}
 
-  if (!id) return `${chips}<div class="sheet empty">${t('project.empty')}</div>`;
+/** 15/15 全部完成 → toast 引导写小结（每项目最多提示一次，localStorage 记） */
+function checkAllDone(p: Project): void {
+  const done = p.items.flat().filter((x) => x.done).length;
+  if (done !== 15) return;
+  if (!summaryToastOnce(p.id)) return;
+  toast(t('project.allDoneToast'), {
+    label: t('project.writeSummary'),
+    onClick: () =>
+      document
+        .querySelector('.pd-sum')
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+  });
+}
 
+async function detailHtml(id: string, mobile: boolean): Promise<string> {
   let p: Project;
   try {
     p = await store.project(id);
   } catch {
-    return `${chips}<div class="sheet muted">${t('project.missing')}</div>`;
+    return `<div class="sheet muted">${t('project.missing')}</div>`;
   }
-  const scope = `project:${id}`;
-  const b = (path: string): string => `project:${id}:${path}`;
-  const week = WD.map((_, i) => ((p.weekMask >> i) & 1) === 1);
-  const all = p.items.flat().filter((i) => i.text);
-  const done = all.filter((i) => i.done).length;
-  const group = (g: Project['items'][number], gi: number): string =>
-    `<div class="group"><div class="group-num">${gi + 1}</div>${g
-      .map(
-        (it, i) => `
-    <div class="bullet ${it.done ? 'done' : ''}">
-      <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}" aria-label="${t('common.done')}"></button>
-      <input value="${esc(it.text)}" data-bind="pitem:${id}:${gi}:${i}:text" data-scope="${scope}">
-    </div>`,
-      )
-      .join('')}</div>`;
+  const html = detailPanel(p, { mobile });
+  checkAllDone(p);
+  return html;
+}
 
-  return `
-  ${chips}
-  <div class="sheet">
-    <div class="proj-top">${iconRow(b('mood'), p.mood ?? -1, MOODS, moodNames(), scope)}<span class="lbl">${t('project.sectionLabel')}</span></div>
-    <input class="title-input" value="${esc(p.title)}" data-bind="${b('title')}" data-scope="${scope}" placeholder="${t('project.namePh')}">
-    <div class="proj-meta">
-      <button class="prio" data-act="cycle-prio" data-bind="${b('priority')}" data-prio="${p.priority}" data-scope="${scope}">${t('project.priorityLabel')} ${p.priority}</button>
-      <label class="muted">${t('project.dateLabel')} <input type="date" class="meta-input" value="${p.date ?? ''}" data-bind="${b('date')}" data-scope="${scope}"></label>
-    </div>
-    <div class="progress"><i style="width:${all.length ? Math.round((done / all.length) * 100) : 0}%"></i></div>
-    <div class="muted" style="margin-top:4px">${t('project.done', { done, all: all.length })}</div>
-  </div>
-  <div class="sheet">${p.items.map((g, gi) => group(g, gi)).join('')}</div>
-  <div class="sheet"><div class="sheet-title">${t('project.goals')}</div>
-    <textarea class="free lined" rows="4" data-bind="${b('goals')}" data-scope="${scope}">${esc(p.goals)}</textarea></div>
-  <div class="sheet"><div class="sheet-title">${t('project.summary')}</div>
-    <textarea class="free lined" rows="3" data-bind="${b('summary')}" data-scope="${scope}">${esc(p.summary)}</textarea></div>
-  <div class="sheet"><div class="sheet-title">${t('project.week')} <span class="muted">${t('project.weekHint')}</span></div>
-    <div style="display:flex;justify-content:space-between">${weekdays(week, b('week'), scope, p.weekMask)}</div></div>
-  <button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>`;
+export async function render(route: Route): Promise<string> {
+  const rows = await loadRows();
+  const id = route.id ?? rows[0]?.id ?? null;
+  const list = `<aside class="plist">${listPanel(rows, id)}</aside>`;
+  const main = id
+    ? await detailHtml(id, false)
+    : `<div class="sheet muted">${t('project.empty')}</div>`;
+  return `<div class="proj-wrap">${list}<div class="pd-main">${main}</div></div>`;
+}
+
+/** 手机版：#/project = 列表页；#/project/<id> = 详情页（全宽单页纸） */
+export async function renderMobile(route: Route): Promise<string> {
+  const rows = await loadRows();
+  if (!route.id) return `<div class="plist">${listPanel(rows, null)}</div>`;
+  return detailHtml(route.id, true);
 }

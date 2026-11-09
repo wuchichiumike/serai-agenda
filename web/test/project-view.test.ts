@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+/**
+ * [Project-redesign p1] 项目视图单测：分组边界（逾期/本周到期/以后/无期限，
+ * 周日为一周结束）、分段过滤、索引卡行（进度环/↻/心情）、详情五段 DOM 骨架。
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Project, ProjectBrief } from '@serai-agenda/shared/views';
+
+const brief = (
+  id: string,
+  title: string,
+  priority: 'A' | 'B' | 'C',
+  date: string | null,
+): ProjectBrief => ({ id, title, priority, date, doneCount: 1, filledCount: 3 });
+
+const full = (id: string, over: Partial<Project> = {}): Project => ({
+  id,
+  title: '论文投稿',
+  priority: 'A',
+  date: '2026-11-14',
+  mood: 1,
+  goals: '目标文本',
+  summary: '第一行小结\n第二行',
+  weekMask: 0b0111110,
+  position: 1,
+  items: [0, 1, 2].map((g) =>
+    [0, 1, 2, 3, 4].map((i) => ({
+      grp: g as 0 | 1 | 2,
+      idx: i as 0 | 1 | 2 | 3 | 4,
+      text: g === 0 && i < 2 ? `条目${g}-${i}` : '',
+      done: g === 0 && i === 0,
+    })),
+  ),
+  ...over,
+});
+
+const LIST: ProjectBrief[] = [
+  brief('p1', '论文投稿', 'A', '2026-11-14'), // 本周到期（2026-11-09 周一 → 周日 11-15）
+  brief('p2', '搬家', 'B', '2026-12-20'), // 以后
+  brief('p3', '修水管', 'C', '2026-11-01'), // 逾期
+  brief('p4', '学吉他', 'A', null), // 无期限
+];
+
+vi.mock('../src/store.js', () => ({
+  me: () => ({ today: '2026-11-09', tz: 'Asia/Shanghai' }),
+  projects: async () => LIST,
+  project: async (id: string) => {
+    const b = LIST.find((x) => x.id === id);
+    if (!b) throw new Error('NotFound');
+    return full(id, { title: b.title, priority: b.priority, date: b.date });
+  },
+  peek: () => undefined,
+  patchLocal: () => {},
+  invalidate: () => {},
+}));
+vi.mock('../src/router.js', () => ({
+  go: vi.fn(),
+  currentRoute: () => ({ view: 'project' }),
+}));
+
+import {
+  groupProjects,
+  render,
+  renderMobile,
+  ringSvg,
+  weekSundayOf,
+} from '../src/views/project.js';
+import { projUi } from '../src/ui/projstate.js';
+
+/* 本环境 happy-dom 的 localStorage 无方法：注入内存实现（projstate 全部懒调用） */
+const mem = new Map<string, string>();
+globalThis.localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null,
+  setItem: (k: string, v: string) => {
+    mem.set(k, v);
+  },
+} as unknown as Storage;
+
+beforeEach(() => {
+  projUi.filter = 'all';
+  projUi.newOpen = false;
+  projUi.menuOpen = false;
+  projUi.prioPick = false;
+  projUi.movePick = '';
+  projUi.goalsOpen = false;
+  projUi.summaryOpen = false;
+  projUi.detailOpen.clear();
+  mem.clear();
+});
+
+describe('分组', () => {
+  it('2026-11-09（周一）所在周的周日是 11-15', () => {
+    expect(weekSundayOf('2026-11-09')).toBe('2026-11-15');
+    expect(weekSundayOf('2026-11-15')).toBe('2026-11-15'); // 周日 = 一周结束
+  });
+
+  it('逾期 / 本周到期 / 以后 / 无期限 四组边界', () => {
+    const rows = [
+      { ...brief('a', 'a', 'A', '2026-11-08'), mood: null, weekMask: 0 },
+      { ...brief('b', 'b', 'A', '2026-11-09'), mood: null, weekMask: 0 },
+      { ...brief('c', 'c', 'A', '2026-11-15'), mood: null, weekMask: 0 },
+      { ...brief('d', 'd', 'A', '2026-11-16'), mood: null, weekMask: 0 },
+      { ...brief('e', 'e', 'A', null), mood: null, weekMask: 0 },
+    ];
+    const g = groupProjects(rows, '2026-11-09');
+    expect(g.overdue.map((x) => x.id)).toEqual(['a']);
+    expect(g.week.map((x) => x.id)).toEqual(['b', 'c']);
+    expect(g.later.map((x) => x.id)).toEqual(['d']);
+    expect(g.nodate.map((x) => x.id)).toEqual(['e']);
+  });
+});
+
+describe('进度环', () => {
+  it('filled=0 显示空环（无 accent 弧）', () => {
+    expect(ringSvg(0, 0)).not.toContain('var(--accent)');
+    expect(ringSvg(0, 0)).toContain('prow-ring');
+  });
+  it('有进度时画出 accent 弧', () => {
+    expect(ringSvg(7, 15)).toContain('var(--accent)');
+  });
+});
+
+describe('桌面 render（左列表 + 右单页纸）', () => {
+  it('分段控件 + 分组标题 + 索引卡行 + 进度环', async () => {
+    const html = await render({ view: 'project' });
+    expect(html).toContain('plist-seg');
+    expect(html).toContain('data-act="proj-filter"');
+    expect(html).toContain('data-act="new-project"');
+    expect(html).toContain('data-act="proj-group"');
+    expect(html).toContain('prow-ring');
+    expect(html).toContain('截止 11/14');
+    expect(html).toContain('↻'); // weekMask≠0 的详情派生标记
+    expect(html).toContain('1/3');
+    // 默认展开前两组（逾期、本周到期）：p3（逾期）与 p1（本周）可见
+    expect(html).toContain('data-id="p3"');
+    expect(html).toContain('data-id="p1"');
+    // 「以后」组默认折叠：组标题在、行不在
+    expect(html).toContain('>以后<');
+    expect(html).not.toContain('data-id="p2"');
+    // 详情五段
+    expect(html).toContain('pd-band');
+    expect(html).toContain('pd-goal');
+    expect(html).toContain('pd-groups');
+    expect(html).toContain('pd-sum');
+    expect(html).toContain('pd-week');
+    expect(html).toContain('写下目标…');
+    expect(html).toContain('第1组');
+  });
+
+  it('折叠态持久化：收起「逾期」后不再渲染其行', async () => {
+    mem.set("sa.projGroups", JSON.stringify({ overdue: false }));
+    const html = await render({ view: 'project' });
+    expect(html).toContain('data-g="overdue"');
+    expect(html).not.toContain('data-id="p3"');
+  });
+
+  it('分段过滤 A：只剩 A 组项目', async () => {
+    projUi.filter = 'A';
+    const html = await render({ view: 'project' });
+    expect(html).toContain('data-id="p1"');
+    expect(html).not.toContain('data-id="p2"');
+    expect(html).not.toContain('data-id="p3"');
+    // p4（A · 无期限）在默认折叠的「无期限」组里：组标题在、行不在
+    expect(html).toContain('>无期限<');
+    expect(html).not.toContain('data-id="p4"');
+    localStorage.setItem('sa.projGroups', JSON.stringify({ nodate: true }));
+    const open = await render({ view: 'project' });
+    expect(open).toContain('data-id="p4"');
+  });
+
+  it('新建两步：newOpen 打开抽屉（仅标题 + 保存/取消）', async () => {
+    projUi.newOpen = true;
+    const html = await render({ view: 'project' });
+    expect(html).toContain('id="newTitle"');
+    expect(html).toContain('data-act="save-new-project"');
+  });
+
+  it('详情：15 格进度带 + 折叠组 2/5 + 小结首行预览', async () => {
+    const html = await render({ view: 'project', id: 'p1' });
+    expect((html.match(/pd-cell/g) ?? []).length).toBeGreaterThanOrEqual(15);
+    expect(html).toContain('第一行小结');
+    expect(html).toContain('data-act="pd-jump"');
+    expect(html).toContain('data-row="0-0"');
+    expect(html).toContain('class="pd-group-head"');
+    // 组 2/3 全空默认折叠 → 无对应行
+    expect(html).not.toContain('data-row="1-0"');
+  });
+});
+
+describe('移动 renderMobile（列表页 / 详情页）', () => {
+  it('#/project = 列表页（含分段 + 折叠组）', async () => {
+    const html = await renderMobile({ view: 'project' });
+    expect(html).toContain('plist-bar');
+    expect(html).toContain('data-act="proj-filter"');
+  });
+  it('#/project/:id = 详情页（返回按钮 + 吸底星期条）', async () => {
+    const html = await renderMobile({ view: 'project', id: 'p1' });
+    expect(html).toContain('data-act="proj-back"');
+    expect(html).toContain('pd-week');
+    expect(html).toContain('data-act="del-project"');
+  });
+});

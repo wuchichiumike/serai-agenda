@@ -23,6 +23,12 @@ import { isLang, setLang, t } from './i18n/index.js';
 import * as router from './router.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
+import {
+  closePopups,
+  projUi,
+  toggleDetailGroup,
+  toggleGroup,
+} from './ui/projstate.js';
 import { toast } from './ui/toast.js';
 
 export type BindResult = { op: Op; coalesceKey?: string; scope: string };
@@ -722,6 +728,16 @@ export function errMsg(e: unknown): string {
 
 let rerender: () => void = () => {};
 
+/* 优先级徽章长按状态（wire 内使用） */
+let lpTimer: ReturnType<typeof setTimeout> | null = null;
+let lpFired = false;
+function lpCancel(): void {
+  if (lpTimer) {
+    clearTimeout(lpTimer);
+    lpTimer = null;
+  }
+}
+
 /** main.ts 注入：局部操作（添加/删除行、撤销后）触发整页重渲染 */
 export function setRerender(fn: () => void): void {
   rerender = fn;
@@ -757,17 +773,24 @@ export async function undoChange(id: string): Promise<void> {
   }
 }
 
-async function newProject(): Promise<void> {
+/** [Project-redesign p1] 新建 2 步之「保存」：project.create(带 title) → 进详情 */
+function saveNewProject(): void {
+  const inp = document.getElementById('newTitle') as HTMLInputElement | null;
+  const title = inp?.value.trim() ?? '';
+  projUi.newOpen = false;
+  closePopups();
   const id = uuid();
-  sync.enqueue({ op: 'project.create', id }, { debounceMs: 0, scope: 'projects' });
-  pushLocalRow('projects', 'project', id);
+  const op: Op = { op: 'project.create', id, title };
+  sync.enqueue(op, { debounceMs: 0, scope: 'projects' });
+  applyLocal({ op, scope: 'projects' });
   router.go({ view: 'project', id });
   requestAnimationFrame(() => {
-    document.querySelector<HTMLInputElement>('.title-input')?.focus();
+    document.querySelector<HTMLInputElement>('.pd-title')?.focus();
   });
 }
 
 async function delProject(id: string): Promise<void> {
+  projUi.menuOpen = false;
   if (!id || !confirm(t('toast.delProjectConfirm'))) return;
   try {
     // 先落盘该项目在队列里的待写 Op（如标题防抖），再删除，避免 patch 落在 delete 后 404
@@ -789,10 +812,51 @@ async function delProject(id: string): Promise<void> {
   }
 }
 
-/** 事件委托：input / change / click（docs/06 §4，替代 prototype 的 view 监听器） */
+/**
+ * 事件委托：input / change / click（docs/06 §4，替代 prototype 的 view 监听器）
+ */
 export function wire(root: HTMLElement): void {
   if (root.dataset.wired === '1') return;
   root.dataset.wired = '1';
+
+  /* [Project-redesign p1] 优先级徽章长按 500ms → A/B/C 弹层（移动）；桌面 hover 弹层走 CSS */
+  root.addEventListener(
+    'touchstart',
+    (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>(
+        '[data-act="cycle-prio"]',
+      );
+      if (!el) return;
+      lpFired = false;
+      lpCancel();
+      lpTimer = setTimeout(() => {
+        lpFired = true;
+        projUi.prioPick = true;
+        projUi.menuOpen = false;
+        rerender();
+      }, 500);
+    },
+    { passive: true },
+  );
+  root.addEventListener('touchend', () => {
+    lpCancel();
+    setTimeout(() => {
+      lpFired = false;
+    }, 350);
+  });
+  root.addEventListener('touchmove', lpCancel, { passive: true });
+  root.addEventListener('touchcancel', lpCancel);
+
+  /* [Project-redesign p1] 新建抽屉：Enter = 保存 */
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const el = e.target as HTMLElement | null;
+    if (!(el instanceof HTMLInputElement) || el.id !== 'newTitle') return;
+    e.preventDefault();
+    el.closest<HTMLElement>('.plist-newbox')
+      ?.querySelector<HTMLElement>('[data-act="save-new-project"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
 
   root.addEventListener('input', (e) => {
     const el = e.target as HTMLElement | null;
@@ -897,7 +961,8 @@ export function wire(root: HTMLElement): void {
       }
       case 'toggle': {
         if (bind.startsWith('pitem:')) {
-          // 项目圆点：勾选切换
+          // 项目圆点：勾选切换（[Project-redesign p1] 勾选后整页重渲染，
+          // 进度带格数 / 列表进度环由 patchLocal 的 store 缓存即时驱动 +1）
           const bullet = el.closest('.bullet');
           const next = !bullet?.classList.contains('done');
           const r = toOp(bind, next, { scope: el.dataset.scope });
@@ -906,6 +971,7 @@ export function wire(root: HTMLElement): void {
           applyLocal(r);
           bullet?.classList.toggle('done', next);
           el.classList.toggle('on', next);
+          rerender();
           return;
         }
         // 项目星期字母：切换 weekMask 的位
@@ -1012,12 +1078,148 @@ export function wire(root: HTMLElement): void {
         router.go({ view: 'project', id: el.dataset.id });
         return;
       case 'new-project':
-        void newProject();
+        projUi.newOpen = true;
+        closePopups();
+        rerender();
+        requestAnimationFrame(() =>
+          document.getElementById('newTitle')?.focus(),
+        );
         return;
+      case 'save-new-project':
+        saveNewProject();
+        return;
+      case 'cancel-new-project':
+        projUi.newOpen = false;
+        rerender();
+        return;
+      case 'proj-filter': {
+        const v = el.dataset.v;
+        projUi.filter = v === 'A' || v === 'B' || v === 'C' ? v : 'all';
+        closePopups();
+        rerender();
+        return;
+      }
+      case 'proj-group':
+        toggleGroup(el.dataset.g ?? '', el.dataset.def === '1');
+        rerender();
+        return;
+      case 'proj-back':
+        router.go({ view: 'project' });
+        return;
+      case 'pd-menu':
+        projUi.menuOpen = !projUi.menuOpen;
+        projUi.prioPick = false;
+        projUi.movePick = '';
+        rerender();
+        return;
+      case 'prio-pick': {
+        projUi.prioPick = false;
+        const r = toOp(bind, el.dataset.v, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        rerender();
+        return;
+      }
+      case 'pd-group':
+        toggleDetailGroup(
+          el.dataset.id ?? '',
+          Number(el.dataset.g),
+          Number(el.dataset.filled),
+        );
+        rerender();
+        return;
+      case 'pd-goals':
+        projUi.goalsOpen = !projUi.goalsOpen;
+        rerender();
+        return;
+      case 'pd-summary':
+        projUi.summaryOpen = !projUi.summaryOpen;
+        rerender();
+        return;
+      case 'pd-jump': {
+        const target = root.querySelector<HTMLElement>(
+          `[data-row="${el.dataset.g}-${el.dataset.i}"]`,
+        );
+        if (!target) return;
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        target.classList.add('flash');
+        setTimeout(() => target.classList.remove('flash'), 1400);
+        return;
+      }
+      case 'move-item':
+        projUi.movePick = `${el.dataset.g}-${el.dataset.i}`;
+        rerender();
+        return;
+      case 'move-cancel':
+        projUi.movePick = '';
+        rerender();
+        return;
+      case 'move-to': {
+        // 移组 = 两条 project.item Op（目标写 + 源清，含 done 状态），
+        // 同一 tick 入队 → 一次 POST /api/ops = 同一个 change，可整体撤销
+        const id = el.dataset.id ?? '';
+        const g = Number(el.dataset.g);
+        const i = Number(el.dataset.i);
+        const to = Number(el.dataset.to);
+        if (!id || !(g >= 0 && g <= 2) || !(to >= 0 && to <= 2) || to === g)
+          return;
+        const p = store.peek<Project>(`project:${id}`);
+        const cur = p?.items[g]?.[i];
+        if (!cur) return;
+        const idx = i as 0 | 1 | 2 | 3 | 4;
+        const write: Op = {
+          op: 'project.item',
+          projectId: id,
+          grp: to as 0 | 1 | 2,
+          idx,
+          text: cur.text,
+          done: cur.done,
+        };
+        const clear: Op = {
+          op: 'project.item',
+          projectId: id,
+          grp: g as 0 | 1 | 2,
+          idx,
+          text: '',
+          done: false,
+        };
+        sync.enqueue(write, { debounceMs: 0, scope: `project:${id}` });
+        sync.enqueue(clear, { debounceMs: 0, scope: `project:${id}` });
+        applyLocal({ op: write, scope: `project:${id}` });
+        applyLocal({ op: clear, scope: `project:${id}` });
+        projUi.movePick = '';
+        rerender();
+        return;
+      }
+      case 'del-pitem': {
+        // 删除行 = 清空该条 project.item（text 规范化为空 + 取消勾选）
+        const id = el.dataset.id ?? '';
+        const g = Number(el.dataset.g);
+        const i = Number(el.dataset.i);
+        if (!id || !(g >= 0 && g <= 2)) return;
+        const op: Op = {
+          op: 'project.item',
+          projectId: id,
+          grp: g as 0 | 1 | 2,
+          idx: i as 0 | 1 | 2 | 3 | 4,
+          text: '',
+          done: false,
+        };
+        sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
+        applyLocal({ op, scope: `project:${id}` });
+        projUi.movePick = '';
+        rerender();
+        return;
+      }
       case 'del-project':
         void delProject(el.dataset.id ?? router.currentRoute().id ?? '');
         return;
       case 'cycle-prio': {
+        if (lpFired) {
+          lpFired = false; // 长按弹层刚打开：吞掉这次 click，不做循环切换
+          return;
+        }
         const cur = el.dataset.prio ?? 'B';
         const next = cur === 'A' ? 'B' : cur === 'B' ? 'C' : 'A';
         const r = toOp(bind, next, { scope: el.dataset.scope });
