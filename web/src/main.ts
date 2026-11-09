@@ -88,8 +88,8 @@ function shellHtml(): string {
     <nav id="navList">
       <button data-view="day" class="active"><span class="ico">☼</span><span data-i18n="shell.nav.day">${t('shell.nav.day')}</span></button>
       <button data-view="month"><span class="ico">▦</span><span data-i18n="shell.nav.month">${t('shell.nav.month')}</span></button>
-      <button data-view="project"><span class="ico">◈</span><span data-i18n="shell.nav.project">${t('shell.nav.project')}</span></button>
       <button data-view="yearly"><span class="ico">✦</span><span data-i18n="shell.nav.yearly">${t('shell.nav.yearly')}</span></button>
+      <button data-view="project"><span class="ico">◈</span><span data-i18n="shell.nav.project">${t('shell.nav.project')}</span></button>
       <button data-view="cards"><span class="ico">❒</span><span data-i18n="shell.nav.cards">${t('shell.nav.cards')}</span></button>
       <button data-view="review"><span class="ico">✎</span><span data-i18n="shell.nav.review">${t('shell.nav.review')}</span></button>
       <button data-view="calendar"><span class="ico">◫</span><span data-i18n="shell.nav.calendar">${t('shell.nav.calendar')}</span></button>
@@ -149,8 +149,8 @@ function shellHtml(): string {
   <nav class="tabbar" id="mTabbar">
     <button data-view="day"><span class="ico">☼</span><span data-i18n="shell.tab.day">${t('shell.tab.day')}</span></button>
     <button data-view="month"><span class="ico">▦</span><span data-i18n="shell.tab.month">${t('shell.tab.month')}</span></button>
-    <button data-view="project"><span class="ico">◈</span><span data-i18n="shell.tab.project">${t('shell.tab.project')}</span></button>
     <button data-view="yearly"><span class="ico">✦</span><span data-i18n="shell.tab.yearly">${t('shell.tab.yearly')}</span></button>
+    <button data-view="project"><span class="ico">◈</span><span data-i18n="shell.tab.project">${t('shell.tab.project')}</span></button>
     <button data-view="more"><span class="ico">⋯</span><span data-i18n="shell.tab.more">${t('shell.tab.more')}</span></button>
   </nav>
 </div>
