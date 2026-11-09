@@ -207,15 +207,9 @@ function itemRow(
             <button class="pd-act-btn" data-act="del-pitem" data-id="${id}" data-g="${gi}" data-i="${i}" aria-label="${t('common.delete')}">✕</button>
           </span>`
         : '';
-  // [Project-redesign p3] 长按行进入多选：复选框态，点行切换选中
-  const check =
-    projUi.multi.on && !readonly
-      ? `<input type="checkbox" class="pd-check" data-act="multi-tick" data-g="${gi}" data-i="${i}" ${projUi.multi.sel.has(`${gi}:${i}`) ? 'checked' : ''} aria-label="${t('project.multiPick')}">`
-      : '';
   return `<div class="pd-rowwrap" data-row="${gi}-${i}">
     <div class="bullet ${it.done ? 'done' : ''}" data-g="${gi}" data-i="${i}">
       <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}" aria-label="${t('common.done')}"></button>
-      ${check}
       <input value="${esc(it.text)}" data-bind="pitem:${id}:${gi}:${i}:text" data-scope="${scope}" placeholder="${t('project.itemPh')}">
       ${acts}
     </div>
@@ -352,15 +346,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const summary = projUi.summaryOpen
     ? `<textarea class="free lined" rows="6" data-bind="${b('summary')}" data-scope="${scope}" placeholder="${t('project.summaryPh')}">${esc(p.summary)}</textarea>`
     : `<button class="pd-sum-prev ${firstLine ? '' : 'empty'}" data-act="pd-summary">${esc(firstLine) || t('project.summaryPh')}</button>`;
-  const multiBar =
-    projUi.multi.on && !archived
-      ? `<div class="pd-scrim" data-act="multi-cancel"></div>
-        <div class="pd-multibar pop-card-float">
-          <button class="ghost" data-act="multi-cancel">${t('common.cancel')}</button>
-          <button class="primary" data-act="multi-done" data-id="${id}" ${projUi.multi.sel.size === 0 ? 'disabled' : ''}>${t('project.checkN', { n: projUi.multi.sel.size })}</button>
-        </div>`
-      : '';
-  return `<div class="pd ${archived ? 'pd-readonly' : ''} ${projUi.multi.on && !archived ? 'multi-mode' : ''}">
+  return `<div class="pd ${archived ? 'pd-readonly' : ''}">
     ${banner}
     <div class="pd-head">
       <div class="pd-row1">
@@ -392,7 +378,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
       ${weekdays(week, b('week'), scope, p.weekMask, todayIdx)}
     </div>
     ${opts.mobile && !archived ? `<button class="danger" data-act="del-project" data-id="${id}">${t('project.delFull')}</button>` : ''}
-    ${multiBar}${movePop}${prioPop}
+    ${movePop}${prioPop}
   </div>`;
 }
 

@@ -634,7 +634,6 @@ body.embed .logout-btn { display: none; }
   .pd-title { margin-bottom: 0; }
   .pd-menu-btn { flex: none; border: 0; background: none; font-size: 18px; color: var(--ink-3); width: 32px; height: 32px; border-radius: 8px; }
   .pd-menu-btn:hover { background: var(--paper-2); color: var(--ink); }
-  .pd-scrim { position: fixed; inset: 0; z-index: 29; }
   .pd-menu { position: absolute; right: 0; top: 38px; z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 150px; padding: 4px; }
   .pd-menu button { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
   .pd-menu button:hover { background: var(--paper-2); }
@@ -715,7 +714,6 @@ body.embed .logout-btn { display: none; }
   .pd-row1 { display: flex; align-items: center; gap: 4px; }
   .pd-back { flex: none; border: 0; background: none; font-size: 24px; line-height: 1; color: var(--ink-2); width: 30px; height: 34px; padding: 0; }
   .pd-menu-btn { flex: none; border: 0; background: none; font-size: 20px; color: var(--ink-3); width: 36px; height: 36px; border-radius: 10px; }
-  .pd-scrim { position: fixed; inset: 0; z-index: 29; }
   .pd-menu { position: absolute; right: 0; top: 40px; z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 160px; padding: 4px; }
   .pd-menu button { border: 0; background: none; text-align: left; padding: 11px 12px; border-radius: 8px; font-size: 15px; min-height: 44px; }
   .pd-menu button[disabled] { color: var(--ink-3); }
@@ -782,13 +780,7 @@ body.embed .logout-btn { display: none; }
   .pd { padding: 14px 16px 10px; }
 }
 /* 长按多选（移动为主；桌面 hover 动作已覆盖，不强制） */
-.pd-check { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
-.pd.multi-mode .bullet input[type=text], .pd.multi-mode .bullet .pt-dot { pointer-events: none; }
-.pd-multibar { position: fixed; z-index: 45; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h, 58px) + var(--sab, 0px)); display: flex; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px 12px; }
-.pd-multibar .primary[disabled] { opacity: .5; }
 @media (min-width: 769px) {
-  .pd-multibar { bottom: 24px; }
-  .pd-check { width: 16px; height: 16px; }
 }
 
 /* ══ [Project-v2 p2] 组模型样式（衬线数字头部 + 小标题 + 占位行 + 添加按钮）══ */
@@ -829,7 +821,6 @@ body.embed .logout-btn { display: none; }
 .pop-btns { display: flex; gap: 8px; margin-top: 8px; }
 .pop-btns .ghost, .pop-btns .primary { flex: 1; }
 .pop-card .new-title-input { width: 100%; }
-.pop-card-float { background: var(--paper-2); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .pd-datebtn { border: 0; border-bottom: 1px dashed var(--line); background: none; font-size: 13px; color: var(--ink); padding: 2px 2px 1px; outline: none; }
 .pd-datebtn.empty { color: var(--ink-3); }
 .pd-datebtn:hover { border-bottom-color: var(--ink-3); }

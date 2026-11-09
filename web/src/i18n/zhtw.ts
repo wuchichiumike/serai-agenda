@@ -206,8 +206,6 @@ export const zhtw: Catalog<typeof zh> = {
   'project.menu': '更多',
   'project.soon': '即將上線',
   'project.archiveDone': '完結歸檔',
-  'project.checkN': '勾選 {n} 項',
-  'project.multiPick': '選擇條目',
   'project.groupArchived': '已歸檔',
   'project.archive': '歸檔',
   'project.archivedBanner': '已歸檔',

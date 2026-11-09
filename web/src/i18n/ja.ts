@@ -206,8 +206,6 @@ export const ja: Catalog<typeof zh> = {
   'project.menu': 'その他',
   'project.soon': '近日公開',
   'project.archiveDone': '完了してアーカイブ',
-  'project.checkN': '{n} 件を完了',
-  'project.multiPick': '項目を選択',
   'project.groupArchived': 'アーカイブ',
   'project.archive': 'アーカイブ',
   'project.archivedBanner': 'アーカイブ済み',

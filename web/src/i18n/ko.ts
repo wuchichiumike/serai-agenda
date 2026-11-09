@@ -206,8 +206,6 @@ export const ko: Catalog<typeof zh> = {
   'project.menu': '더보기',
   'project.soon': '곧 출시',
   'project.archiveDone': '완료 후 보관',
-  'project.checkN': '{n}개 완료',
-  'project.multiPick': '항목 선택',
   'project.groupArchived': '보관됨',
   'project.archive': '보관',
   'project.archivedBanner': '보관됨',

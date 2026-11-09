@@ -1198,46 +1198,6 @@ export function wire(root: HTMLElement): void {
         rerender();
         return;
       }
-      case 'multi-tick': {
-        const key = `${el.dataset.g}:${el.dataset.i}`;
-        const sel = projUi.multi.sel;
-        if (sel.has(key)) sel.delete(key);
-        else sel.add(key);
-        rerender();
-        return;
-      }
-      case 'multi-cancel':
-        projUi.multi.on = false;
-        projUi.multi.sel.clear();
-        rerender();
-        return;
-      case 'multi-done': {
-        // 确认勾选：N 条 project.item done=true 同一 tick 入队 → 一次 change 整体可撤销
-        const id = el.dataset.id ?? router.currentRoute().id ?? '';
-        if (!id) return;
-        const p = store.peek<Project>(`project:${id}`);
-        if (!p) return;
-        for (const key of [...projUi.multi.sel]) {
-          const g = Number(key.split(':')[0]);
-          const i = Number(key.split(':')[1]);
-          if (!(g >= 0) || !(i >= 0)) continue;
-          const it = p.groups.find((x) => x.grp === g)?.items.find((x) => x.idx === i);
-          if (!it || it.text.trim() === '' || it.done) continue;
-          const op: Op = {
-            op: 'project.item',
-            projectId: id,
-            grp: g,
-            idx: i,
-            done: true,
-          };
-          sync.enqueue(op, { debounceMs: 0, scope: `project:${id}` });
-          applyLocal({ op, scope: `project:${id}` });
-        }
-        projUi.multi.on = false;
-        projUi.multi.sel.clear();
-        rerender();
-        return;
-      }
       case 'goto-day':
         router.go({ view: 'day', date: el.dataset.date });
         return;

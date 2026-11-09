@@ -206,8 +206,6 @@ export const fr: Catalog<typeof zh> = {
   'project.menu': 'Plus',
   'project.soon': 'Bientôt',
   'project.archiveDone': 'Terminer et archiver',
-  'project.checkN': 'Cocher {n}',
-  'project.multiPick': 'Sélectionner',
   'project.groupArchived': 'Archivés',
   'project.archive': 'Archiver',
   'project.archivedBanner': 'Archivé',
