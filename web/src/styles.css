@@ -306,6 +306,13 @@ body.embed .logout-btn { display: none; }
   .m-crumbs .crumbs-t { font-family: var(--serif); font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .m-crumbs .crumbs-s { font-size: 11px; color: var(--ink-3); letter-spacing: .5px; }
   .m-crumbs.pickable .crumbs-t::after { content: " ▾"; font-size: 11px; color: var(--ink-3); }
+  /* 无日期步进语义的四页（main.ts renderRoute 写 body[data-mview]）：
+     标题+副题整块相对顶栏水平居中（脱离 flex 行，‹ › 今天按钮占位不动）；
+     day/month/yearly/cards/review 不加规则，维持现状。桌面零变化（本段在移动媒体查询内）。 */
+  body[data-mview=calendar] .m-crumbs,
+  body[data-mview=activity] .m-crumbs,
+  body[data-mview=project] .m-crumbs,
+  body[data-mview=settings] .m-crumbs { position: absolute; left: 10px; right: 10px; top: calc(var(--sat) + 6px); bottom: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
   .m-topbar .today-btn { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 13px; flex: none; }
   .m-topbar.no-nav .nav-btn, .m-topbar.no-nav .today-btn { visibility: hidden; }
 

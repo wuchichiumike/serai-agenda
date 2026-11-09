@@ -295,6 +295,8 @@ async function renderRoute(raw: router.Route, isNav = false): Promise<void> {
   const view = viewEl;
   if (!view) return;
   const mob = mobile.isMobile();
+  // 移动端外壳视图标记：body[data-mview] 驱动无日期步进语义四页的标题置中（styles.css 移动段）
+  mobile.applyMViewAttr(r.view, mob);
   const token = ++renderToken;
   const focus = captureFocus();
   const skel = setTimeout(() => {

@@ -47,6 +47,17 @@ export function relName(date: string): string {
 export const dots = (n: number): string =>
   `<span class="dots">${'<i></i>'.repeat(Math.min(n, 3))}</span>`;
 
+/**
+ * 移动端外壳视图标记：渲染路由时写 body[data-mview=<view>]（桌面移除）。
+ * styles.css 移动段据此把 calendar/activity/project/settings 四页的
+ * 顶栏标题+副题整块水平置中；day/month/yearly/cards/review 维持现状。
+ */
+export function applyMViewAttr(view: string, mob: boolean): void {
+  if (typeof document === 'undefined') return;
+  if (mob) document.body.dataset.mview = view;
+  else delete document.body.dataset.mview;
+}
+
 /* —— 「更多」sheet —— */
 
 export function openMore(): void {
