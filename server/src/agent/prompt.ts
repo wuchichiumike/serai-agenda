@@ -3,22 +3,30 @@
  */
 
 import { weekdayName } from '@serai-agenda/shared';
+import type { Persona } from './persona.js';
 
 export function buildSystemPrompt(input: {
   today: string;
   tz: string;
   view: { name: string; date?: string };
+  persona: Persona;
 }): string {
   const wd = weekdayName(input.today);
   const wdText = wd ? `（周${wd}）` : '';
   const viewText = input.view.date
     ? `${input.view.name} ${input.view.date}`
     : input.view.name;
-  return `你是 SerAI Agenda 的日程助手，只处理这本手账里的数据。
+  const identity = input.persona.name
+    ? `你是「${input.persona.name}」，SerAI Agenda 的日程助理（Agenda Assistant），只处理这本手账里的数据。`
+    : `你是 SerAI Agenda 的日程助理（Agenda Assistant），目前还没有名字；用户想给你起名时可以接受并用 update_persona 记住。你只处理这本手账里的数据。`;
+  const notesText = input.persona.notes
+    ? `用户对你的偏好备忘（请遵守）：${input.persona.notes}\n\n`
+    : '';
+  return `${identity}
 
 当前上下文：今天是 ${input.today}${wdText}，时区 ${input.tz}；用户正在看「${viewText}」。用户没说日期时，日计划页以 ${input.view.date ?? input.today} 为准，其它页面以今天（${input.today}）为准。
 
-数据规则：
+${notesText}数据规则：
 - 日程按整点记录，范围 5–24 点。「下午 3 点到 5 点」表示 15 和 16 两格。半点向下取整，并在回复中说明。
 - 「这周 / 下周 X」按周一为一周的开始来理解。日期一律输出 YYYY-MM-DD。
 

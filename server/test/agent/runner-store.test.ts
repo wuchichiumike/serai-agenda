@@ -83,6 +83,7 @@ describe('buildSystemPrompt', () => {
       today: '2026-11-09',
       tz: 'Asia/Shanghai',
       view: { name: 'day', date: '2026-11-10' },
+      persona: { name: '', notes: '' },
     });
     expect(p).toContain('2026-11-09');
     expect(p).toContain('周一'); // 2026-11-09 是周一

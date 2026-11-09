@@ -13,6 +13,7 @@ import { AppError, toErrorBody } from '../errors.js';
 import { authOf, requireAuth } from '../http/guards.js';
 import { openSse } from '../http/sse.js';
 import { runTurn, conversationExists, listChatMessages, MAX_USER_TEXT } from '../agent/runner.js';
+import { getPersona } from '../agent/persona.js';
 import { applyProposal, discardProposal, listProposals } from '../agent/proposals.js';
 
 const Uuid = z.uuid();
@@ -34,7 +35,9 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppCtx): void {
 
   app.get('/api/agent/status', { preHandler: ownerOnly }, (): AgentStatus => {
     const llm = ctx.config.llm;
-    return llm ? { mode: 'llm', model: llm.model } : { mode: 'rules' };
+    // persona.name 空串 = 未命名（规则后备模式不参与 persona，status 仍返回 name）
+    const name = getPersona(ctx.db).name;
+    return llm ? { mode: 'llm', model: llm.model, name } : { mode: 'rules', name };
   });
 
   app.get('/api/agent/conversations', { preHandler: ownerOnly }, (): ConversationBrief[] => {

@@ -10,6 +10,7 @@ import { todayYmd, type ChatMessage, type ProposalView } from '@serai-agenda/sha
 import type { AppCtx } from '../ctx.js';
 import { AppError } from '../errors.js';
 import { buildSystemPrompt } from './prompt.js';
+import { getPersona } from './persona.js';
 import { streamChat, type ChatMsg, type ToolCall } from './llm.js';
 import { runTool, toolSpecs, type TurnState } from './tools.js';
 import { runRulesTurn } from './rules.js';
@@ -209,7 +210,15 @@ export async function runTurn(
   const cfg = ctx.config.llm;
   const today = todayYmd(ctx.clock.now(), ctx.config.tzName);
   const messages: ChatMsg[] = [
-    { role: 'system', content: buildSystemPrompt({ today, tz: ctx.config.tzName, view: input.view }) },
+    {
+      role: 'system',
+      content: buildSystemPrompt({
+        today,
+        tz: ctx.config.tzName,
+        view: input.view,
+        persona: getPersona(ctx.db),
+      }),
+    },
     ...loadLlmHistory(ctx.db, input.conversationId, userMsg.seq, LLM_HISTORY),
     { role: 'user', content: input.text },
   ];

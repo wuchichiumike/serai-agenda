@@ -290,7 +290,8 @@ export type ConversationDetail = {
   proposals: ProposalView[];
 };
 
-export type AgentStatus = { mode: 'llm' | 'rules'; model?: string };
+/** agent 状态。name = persona 名（空串 = 未命名，前端显示默认「日程助手」） */
+export type AgentStatus = { mode: 'llm' | 'rules'; model?: string; name: string };
 
 /** SSE 事件（docs/04 §3 消息流） */
 export type AgentStreamEvent =

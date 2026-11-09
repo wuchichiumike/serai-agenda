@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeCtx, meta, TODAY } from '../util.js';
 import { runTool, toolSpecs, type TurnState } from '../../src/agent/tools.js';
+import { getPersona } from '../../src/agent/persona.js';
 import { applyOps } from '../../src/domain/apply.js';
 import { getProposalRow } from '../../src/agent/proposals.js';
 import { appendMessage, ensureConversation } from '../../src/agent/runner.js';
@@ -31,7 +32,7 @@ async function tool(ctx: ReturnType<typeof makeCtx>['ctx'], name: string, args: 
 }
 
 describe('toolSpecs', () => {
-  it('9 个工具，propose_changes 的 ops 由 zod toJSONSchema 生成', () => {
+  it('10 个工具，propose_changes 的 ops 由 zod toJSONSchema 生成', () => {
     const specs = toolSpecs();
     expect(specs.map((s) => s.function.name).sort()).toEqual(
       [
@@ -44,6 +45,7 @@ describe('toolSpecs', () => {
         'get_year',
         'list_projects',
         'propose_changes',
+        'update_persona',
       ].sort(),
     );
     const pc = specs.find((s) => s.function.name === 'propose_changes')!;
@@ -204,5 +206,47 @@ describe('runTool propose_changes', () => {
     const out = JSON.parse(r.content) as { error: string; issues: unknown[] };
     expect(out.error).toBe('参数校验失败');
     expect(out.issues.length).toBeGreaterThan(0);
+  });
+});
+
+describe('runTool update_persona', () => {
+  it('空 patch 拒绝（无 name/notes）', async () => {
+    const { ctx } = makeCtx();
+    const r = await tool(ctx, 'update_persona', { reason: '随手' });
+    const out = JSON.parse(r.content) as { error: string; issues: unknown[] };
+    expect(out.error).toBe('参数校验失败');
+    expect(out.issues.length).toBeGreaterThan(0);
+    expect(getPersona(ctx.db)).toEqual({ name: '', notes: '' });
+  });
+
+  it('超长拒绝：name>40 / notes>2000', async () => {
+    const { ctx } = makeCtx();
+    const badName = await tool(ctx, 'update_persona', { name: '字'.repeat(41) });
+    expect((JSON.parse(badName.content) as { error: string }).error).toBe('参数校验失败');
+    const badNotes = await tool(ctx, 'update_persona', { notes: '字'.repeat(2001) });
+    expect((JSON.parse(badNotes.content) as { error: string }).error).toBe('参数校验失败');
+    expect(getPersona(ctx.db)).toEqual({ name: '', notes: '' });
+  });
+
+  it('写入生效并返回 {ok,name,notes}；空串清空回落默认', async () => {
+    const { ctx, db } = makeCtx();
+    const r = await tool(ctx, 'update_persona', {
+      name: '小爱',
+      notes: '说话温柔点；称呼用户为老板',
+      reason: '用户要求',
+    });
+    expect(JSON.parse(r.content)).toEqual({
+      ok: true,
+      name: '小爱',
+      notes: '说话温柔点；称呼用户为老板',
+    });
+    expect(getPersona(db)).toEqual({ name: '小爱', notes: '说话温柔点；称呼用户为老板' });
+    const clear = await tool(ctx, 'update_persona', { name: '' });
+    expect(JSON.parse(clear.content)).toEqual({
+      ok: true,
+      name: '',
+      notes: '说话温柔点；称呼用户为老板',
+    });
+    expect(getPersona(db).name).toBe('');
   });
 });

@@ -68,10 +68,10 @@ describe('GET /api/agent/status', () => {
     const a = await makeApp();
     const cookie = await ownerCookie(a);
     let r = await a.inject({ method: 'GET', url: '/api/agent/status', headers: { cookie } });
-    expect(r.json()).toEqual({ mode: 'rules' });
+    expect(r.json()).toEqual({ mode: 'rules', name: '' });
     a.t.ctx.config.llm = { baseUrl: 'http://x/v1', apiKey: 'k', model: 'deepseek-test', timeoutMs: 5000 };
     r = await a.inject({ method: 'GET', url: '/api/agent/status', headers: { cookie } });
-    expect(r.json()).toEqual({ mode: 'llm', model: 'deepseek-test' });
+    expect(r.json()).toEqual({ mode: 'llm', model: 'deepseek-test', name: '' });
     await a.app.close();
   });
 
@@ -281,6 +281,59 @@ describe('会话与规则模式回合', () => {
       payload: { text: '第三条', view: { name: 'day', date: TODAY } },
     });
     expect(r3.statusCode).toBe(200);
+    await mock.close();
+    await a.app.close();
+  });
+});
+
+describe('persona 命名（status + 模拟 LLM 回合）', () => {
+  it('status 返回 persona.name；规则模式也返回', async () => {
+    const a = await makeApp();
+    const cookie = await ownerCookie(a);
+    const { setPersona } = await import('../../src/agent/persona.js');
+    setPersona(a.db, a.t.clock, { name: '小爱' });
+    const r = await a.inject({ method: 'GET', url: '/api/agent/status', headers: { cookie } });
+    expect(r.json()).toEqual({ mode: 'rules', name: '小爱' });
+    await a.app.close();
+  });
+
+  it('「以后你就叫小爱」→ update_persona 写库 → 下一回合 system prompt 含「小爱」', async () => {
+    const a = await makeApp();
+    const cookie = await ownerCookie(a);
+    const conv = await newConversation(a, cookie);
+    const { startMockLlm, toolCallTurn, textTurn } = await import('./mock-llm.js');
+    const mock = await startMockLlm([
+      toolCallTurn({
+        id: 'p1',
+        name: 'update_persona',
+        args: ['{"name":"小爱"', ',"reason":"用户要求改名"}'],
+      }),
+      textTurn('好的，以后我就叫小爱。'),
+      textTurn('小爱在呢。'),
+    ]);
+    a.t.ctx.config.llm = { baseUrl: mock.url, apiKey: 'k', model: 'm', timeoutMs: 5000 };
+
+    const res1 = await send(a, cookie, conv, '以后你就叫小爱');
+    const kinds = res1.events.map((e) => e.event);
+    expect(kinds).toEqual(['tool', 'tool', 'delta', 'done']);
+    const { getPersona } = await import('../../src/agent/persona.js');
+    expect(getPersona(a.db).name).toBe('小爱');
+    // 第一回合的 system prompt 还是未命名文案
+    const sys0 = (mock.requests[0]!.body as { messages: { role: string; content: string }[] })
+      .messages[0]!;
+    expect(sys0.role).toBe('system');
+    expect(sys0.content).toContain('目前还没有名字');
+
+    const st = await a.inject({ method: 'GET', url: '/api/agent/status', headers: { cookie } });
+    expect((st.json() as { name: string }).name).toBe('小爱');
+
+    await send(a, cookie, conv, '小爱你在吗');
+    // 第一回合内有两次 HTTP 请求（tool_call 轮 + 文本轮），第二回合 = requests[2]
+    const sys1 = (mock.requests[2]!.body as { messages: { role: string; content: string }[] })
+      .messages[0]!;
+    expect(sys1.content).toContain('你是「小爱」，SerAI Agenda 的日程助理（Agenda Assistant）');
+    expect(sys1.content).not.toContain('目前还没有名字');
+
     await mock.close();
     await a.app.close();
   });

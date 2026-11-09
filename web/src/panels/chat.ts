@@ -344,6 +344,7 @@ export function mount(): void {
     .then((s) => {
       mode = s.mode;
       modelName = s.model;
+      applyChatTitle(s.name ?? '');
       greet();
     })
     .catch(() => {
@@ -367,6 +368,13 @@ function greet(): void {
 /* —— 开合 —— */
 
 let open = true;
+
+/** chat 头部标题：persona 命名后显示名字，未命名保持「日程助手」。
+ *  桌面侧栏与移动抽屉共用 .chat-title DOM，querySelectorAll 两处都覆盖。 */
+function applyChatTitle(name: string): void {
+  for (const el of document.querySelectorAll<HTMLElement>('.chat-title'))
+    el.textContent = name || '日程助手';
+}
 
 export function setOpen(v: boolean): void {
   open = v;

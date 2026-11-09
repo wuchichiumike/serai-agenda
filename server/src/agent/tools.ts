@@ -1,6 +1,8 @@
 /**
  * agent 工具（docs/07 §2）。读工具立即执行、结果作为 tool 消息回传；
- * 唯一写工具 propose_changes 只生成提案。参数解析/校验失败不抛错，
+ * 写工具 propose_changes 只生成提案；update_persona 例外直接写库
+ * （persona 是 agent 自身设置，非业务数据，见 07 §2 的有意偏差注释）。
+ * 参数解析/校验失败不抛错，
  * 以 {"error","issues"} 作为工具结果返回让模型自纠；结果 >8000 字符截断。
  */
 
@@ -19,6 +21,7 @@ import { getYearView } from '../query/year.js';
 import { listProjects, getProject } from '../query/project.js';
 import { search } from '../query/search.js';
 import { createProposal } from './proposals.js';
+import { setPersona } from './persona.js';
 import type { ToolSpec } from './llm.js';
 
 export type TurnState = {
@@ -66,6 +69,15 @@ const ProposeChanges = z.object({
   summary: z.string().min(1).max(80),
   ops: z.array(z.unknown()).min(1).max(200),
 });
+const UpdatePersona = z
+  .object({
+    name: z.string().max(40).optional(),
+    notes: z.string().max(2000).optional(),
+    reason: z.string().max(200).optional(),
+  })
+  .refine((a) => a.name !== undefined || a.notes !== undefined, {
+    message: '至少提供 name 或 notes 之一',
+  });
 
 export function toolSpecs(): ToolSpec[] {
   const opJson = z.toJSONSchema(OpSchema) as Record<string, unknown>;
@@ -191,6 +203,34 @@ export function toolSpecs(): ToolSpec[] {
             },
           },
           required: ['summary', 'ops'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'update_persona',
+        description:
+          '更新助手自身的人格设置（直接生效，不走提案）：name 为助手名字（空串 = 清除名字，回落默认「日程助理」），notes 为偏好备忘（完整替换旧文，不是追加）。当用户给助手起名字/改称呼（如「以后你就叫小爱」），或表达长期偏好（语气、风格、对你的要求，如「说话温柔点」「叫我老板」）时调用；更新 notes 时把已有备忘与新偏好合并后整体传入，一次调用合并多项变更。',
+        parameters: {
+          type: 'object',
+          properties: {
+            name: {
+              type: 'string',
+              maxLength: 40,
+              description: '助手名字；空串恢复默认自称',
+            },
+            notes: {
+              type: 'string',
+              maxLength: 2000,
+              description: '偏好备忘全文（覆盖旧值）',
+            },
+            reason: {
+              type: 'string',
+              maxLength: 200,
+              description: '一句话说明本次变更的依据',
+            },
+          },
         },
       },
     },
@@ -339,6 +379,19 @@ export async function runTool(
           if (e instanceof z.ZodError) return { content: errContent(e) };
           throw e;
         }
+      }
+      case 'update_persona': {
+        const a = UpdatePersona.safeParse(raw);
+        if (!a.success) return { content: errContent(a.error) };
+        // 对 07 §2「写工具只生成提案」的有意偏差：persona 是 agent 自身设置，
+        // 不是日程业务数据（D9 只约束业务数据），直接写库生效。
+        const p = setPersona(ctx.db, ctx.clock, {
+          name: a.data.name,
+          notes: a.data.notes,
+        });
+        return {
+          content: JSON.stringify({ ok: true, name: p.name, notes: p.notes }),
+        };
       }
       default:
         return {
