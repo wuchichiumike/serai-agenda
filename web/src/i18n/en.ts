@@ -155,6 +155,9 @@ export const en: Catalog<typeof zh> = {
   'cards.moviesCount': '{y} · {n} movies',
   'cards.moviePh': 'Movie title',
   'cards.addMovie': '+ Add a movie',
+  'cards.movieTitle': 'Title',
+  'cards.movieYear': 'Year',
+  'cards.movieNote': 'Notes…',
 
   /* —— This Year 回顾 —— */
   'review.thisYearLabel': 'THIS YEAR',

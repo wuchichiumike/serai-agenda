@@ -44,7 +44,9 @@ function buildCardRows(C: YearView, y: number): { readings: (Reading & CardRow)[
         id: ghostId(key, s),
         year: y,
         title: '',
+        released: '',
         rate: 0,
+        note: '',
         position: 0,
         ghost: true,
         gkey: key,
@@ -91,9 +93,13 @@ export async function render(route: Route): Promise<string> {
       ${movies
         .map(
           (m) => `
-        <div class="media-row item-row" data-id="${m.id}">
-          <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="${t('cards.moviePh')}">
-          ${diamonds(`movie:${m.id}:rate`, m.rate, scope)}
+        <div class="read-card item-row" data-id="${m.id}">
+          <div class="left">
+            <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="${t('cards.movieTitle')}">
+            <input class="sub" value="${esc(m.released)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:released" placeholder="${t('cards.movieYear')}">
+            ${diamonds(`movie:${m.id}:rate`, m.rate, scope)}
+          </div>
+          <textarea class="free dotgrid" rows="4" ${gm(m, y, scope)} data-bind="movie:${m.id}:note" placeholder="${t('cards.movieNote')}">${esc(m.note)}</textarea>
           ${m.ghost ? '' : delBtn('movie', String(y), m.id)}
         </div>`,
         )
@@ -133,9 +139,13 @@ export async function renderMobile(route: Route): Promise<string> {
     ${movies
       .map(
         (m) => `
-      <div class="media-row" data-id="${m.id}">
-        <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="${t('cards.moviePh')}">
-        ${diamonds(`movie:${m.id}:rate`, m.rate, scope)}${m.ghost ? '' : delBtn('movie', String(y), m.id)}
+      <div class="read-card" data-id="${m.id}">
+        <div class="rc-top"><div>
+          <input value="${esc(m.title)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:title" placeholder="${t('cards.movieTitle')}">
+          <input class="sub" value="${esc(m.released)}" ${gm(m, y, scope)} data-bind="movie:${m.id}:released" placeholder="${t('cards.movieYear')}">
+        </div>${m.ghost ? '' : delBtn('movie', String(y), m.id)}</div>
+        ${diamonds(`movie:${m.id}:rate`, m.rate, scope)}
+        <textarea class="free dotgrid" ${gm(m, y, scope)} data-bind="movie:${m.id}:note" placeholder="${t('cards.movieNote')}">${esc(m.note)}</textarea>
       </div>`,
       )
       .join('')}

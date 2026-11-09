@@ -221,10 +221,16 @@ export function toOp(
           coalesceKey: `movies:${id}#rate`,
           scope,
         };
-      if (field === 'title')
+      if (field === 'title' || field === 'released')
         return {
-          op: { op: 'movie.patch', id, title: str(value) },
-          coalesceKey: `movies:${id}#title`,
+          op: { op: 'movie.patch', id, [field]: str(value) } as Op,
+          coalesceKey: `movies:${id}#${field}`,
+          scope,
+        };
+      if (field === 'note')
+        return {
+          op: { op: 'movie.patch', id, note: str(value) },
+          coalesceKey: `movies:${id}#note`,
           scope,
         };
       return null;
@@ -388,10 +394,15 @@ export function addOp(
       return { op, scope: `year:${ctx}` };
     }
     case 'movie': {
+      const base = { op: 'movie.add' as const, id, year: Number(ctx) };
       const op: Op =
         field === 'rate'
-          ? { op: 'movie.add', id, year: Number(ctx), rate: Number(value) }
-          : { op: 'movie.add', id, year: Number(ctx), title: str(value ?? '') };
+          ? { ...base, rate: Number(value) }
+          : field === 'released'
+            ? { ...base, released: str(value) }
+            : field === 'note'
+              ? { ...base, note: str(value) }
+              : { ...base, title: str(value ?? '') };
       return { op, scope: `year:${ctx}` };
     }
     default:
@@ -471,7 +482,9 @@ export function pushLocalRow(scope: string, tpl: string, id: string): void {
           id,
           year,
           title: '',
+          released: '',
           rate: 0,
+          note: '',
           position: y.movies.length + 1,
         });
     });
@@ -637,7 +650,9 @@ export function applyLocal(r: BindResult): void {
         const it = y.movies.find((x) => x.id === op.id);
         if (!it) return;
         if (op.title !== undefined) it.title = op.title;
+        if (op.released !== undefined) it.released = op.released;
         if (op.rate !== undefined) it.rate = op.rate;
+        if (op.note !== undefined) it.note = op.note;
       });
       return;
     case 'movie.delete':

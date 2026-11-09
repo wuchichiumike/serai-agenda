@@ -156,6 +156,9 @@ export const zh = {
   'cards.moviesCount': '{y} · {n} 部',
   'cards.moviePh': '电影名',
   'cards.addMovie': '＋ 添加一部电影',
+  'cards.movieTitle': '片名',
+  'cards.movieYear': '上映年份',
+  'cards.movieNote': '观后感…',
 
   /* —— 今年回顾 —— */
   'review.thisYearLabel': '今年',

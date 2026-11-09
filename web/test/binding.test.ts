@@ -137,6 +137,23 @@ describe('toOp · docs/06 §4 表逐行', () => {
     });
   });
 
+  it('[Movie-card] movie:<id>:released / :note → movie.patch，coalesceKey 对齐 reading 口径', () => {
+    expect(
+      toOp(`movie:${ID}:released`, '2024', { scope: 'year:2026' }),
+    ).toEqual({
+      op: { op: 'movie.patch', id: ID, released: '2024' },
+      coalesceKey: `movies:${ID}#released`,
+      scope: 'year:2026',
+    });
+    expect(
+      toOp(`movie:${ID}:note`, '视听盛宴', { scope: 'year:2026' }),
+    ).toEqual({
+      op: { op: 'movie.patch', id: ID, note: '视听盛宴' },
+      coalesceKey: `movies:${ID}#note`,
+      scope: 'year:2026',
+    });
+  });
+
   it('Yearly ◇ / 点阵区 year:Y:planRate / :notes → year.patch', () => {
     expect(toOp('year:2026:planRate', 3)).toEqual({
       op: { op: 'year.patch', year: 2026, planRate: 3 },
@@ -264,6 +281,19 @@ describe('addOp / delOp（占位行与 ＋添加 / ✕ 删除）', () => {
       id: ID,
       year: 2026,
       rate: 5,
+    });
+    // [Movie-card] 占位行首输入落在 released / note 字段
+    expect(addOp('movie', '2026', ID, 'released', '2024')?.op).toEqual({
+      op: 'movie.add',
+      id: ID,
+      year: 2026,
+      released: '2024',
+    });
+    expect(addOp('movie', '2026', ID, 'note', '很好看')?.op).toEqual({
+      op: 'movie.add',
+      id: ID,
+      year: 2026,
+      note: '很好看',
     });
   });
   it('delOp 映射到 *.delete', () => {
