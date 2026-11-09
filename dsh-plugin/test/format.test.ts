@@ -3,7 +3,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ChangeBrief, DayBrief, DayView, OpPreview } from '@serai-agenda/shared';
+import type {
+  ChangeBrief,
+  DayBrief,
+  DayView,
+  OpPreview,
+  YearView,
+} from '@serai-agenda/shared';
 import * as format from '../src/format.js';
 
 describe('format.days', () => {
@@ -61,5 +67,51 @@ describe('format.changes', () => {
     expect(text).toContain('id=a');
     expect(text).toContain('[web]');
     expect(text).toContain('[undo]');
+  });
+});
+
+describe('format.year · 电影行（[Movie-card]）', () => {
+  const base: YearView = {
+    year: 2026,
+    planRate: 0,
+    notes: '',
+    sentence: '',
+    moments: '',
+    momentsRate: 0,
+    wish: [],
+    travel: [],
+    shopping: [],
+    readings: [],
+    movies: [],
+    stats: { books: 0, movies: 1, cities: 0, cityList: [], wishDone: 0, wishFilled: 0 },
+  };
+  it('片名带（上映年份）、评分、观后感截断 60 字', () => {
+    const out = format.year({
+      ...base,
+      movies: [
+        {
+          id: 'm1',
+          year: 2026,
+          title: '沙丘2',
+          released: '2024',
+          rate: 4,
+          note: '好'.repeat(80),
+          position: 1,
+        },
+      ],
+    });
+    const line = out.split('\n').find((l) => l.includes('《沙丘2》'))!;
+    expect(line).toContain('《沙丘2》 (2024) 4/5');
+    expect(line).toContain(`观后感：${'好'.repeat(60)}…`);
+    expect(line).not.toContain('好'.repeat(61));
+  });
+  it('无年份/无观后感时输出与旧版一致', () => {
+    const out = format.year({
+      ...base,
+      movies: [
+        { id: 'm2', year: 2026, title: 'A', released: '', rate: 0, note: '  ', position: 1 },
+      ],
+    });
+    expect(out).toContain('  《A》 id=m2');
   });
 });

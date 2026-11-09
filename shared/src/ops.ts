@@ -242,7 +242,9 @@ export const MovieAddSchema = z.object({
   id: OptUuid,
   year: YearNum,
   title: ShortText.optional(),
+  released: ShortText.optional(),
   rate: Rate.optional(),
+  note: LongText.optional(),
   after: AfterRef,
 });
 
@@ -251,7 +253,9 @@ export const MoviePatchSchema = z
     op: z.literal('movie.patch'),
     id: Uuid,
     title: ShortText.optional(),
+    released: ShortText.optional(),
     rate: Rate.optional(),
+    note: LongText.optional(),
   })
   .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
 

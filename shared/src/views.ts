@@ -50,7 +50,9 @@ export type Movie = {
   id: string;
   year: number;
   title: string;
+  released: string;
   rate: number;
+  note: string;
   position: number;
 };
 

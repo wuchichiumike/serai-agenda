@@ -249,21 +249,28 @@ export const movieAdd: OpHandler<OpOf<'movie.add'>> = {
     );
     mergeExtra(extra, renumbered, renumberedBefore);
     db.prepare(
-      'INSERT INTO movies(id, year, title, rate, position, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      `INSERT INTO movies(id, year, title, released, rate, note, position, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       op.id!,
       op.year,
       normalizeSingleLine(op.title ?? ''),
+      normalizeSingleLine(op.released ?? ''),
       op.rate ?? 0,
+      normalizeText(op.note ?? ''),
       position,
       now,
     );
   },
-  preview: (op) => ({
-    kind: 'add',
-    label: `${op.year} 年观影`,
-    after: normalizeSingleLine(op.title ?? ''),
-  }),
+  preview: (op) => {
+    const title = normalizeSingleLine(op.title ?? '');
+    const released = normalizeSingleLine(op.released ?? '');
+    return {
+      kind: 'add',
+      label: `${op.year} 年观影`,
+      after: title && released ? `${title}(${released})` : title,
+    };
+  },
 };
 
 export const moviePatch: OpHandler<OpOf<'movie.patch'>> = {
@@ -273,7 +280,10 @@ export const moviePatch: OpHandler<OpOf<'movie.patch'>> = {
       throw new AppError('NotFound', '影片不存在');
     const patch: Record<string, string | number | null | undefined> = {};
     if (op.title !== undefined) patch['title'] = normalizeSingleLine(op.title);
+    if (op.released !== undefined)
+      patch['released'] = normalizeSingleLine(op.released);
     if (op.rate !== undefined) patch['rate'] = op.rate;
+    if (op.note !== undefined) patch['note'] = normalizeText(op.note);
     upsertMerged(db, 'movies', [op.id], patch, now);
   },
   preview: (op, db) => {
@@ -282,7 +292,12 @@ export const moviePatch: OpHandler<OpOf<'movie.patch'>> = {
       kind: 'mod',
       label: '观影记录',
       before: cur ? String(cur['title']) : undefined,
-      after: op.title !== undefined ? normalizeSingleLine(op.title) : undefined,
+      after:
+        op.title !== undefined
+          ? normalizeSingleLine(op.title)
+          : op.note !== undefined
+            ? '观后感'
+            : undefined,
     };
   },
 };

@@ -113,7 +113,7 @@ export function fieldKeyOfOp(op: Op): string | null {
       return f ? `readings:${op.id}#${f}` : null;
     }
     case 'movie.patch': {
-      const f = patchField(op, ['title', 'rate']);
+      const f = patchField(op, ['title', 'released', 'rate', 'note']);
       return f ? `movies:${op.id}#${f}` : null;
     }
     case 'project.patch': {

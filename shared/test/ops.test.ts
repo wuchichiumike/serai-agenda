@@ -121,6 +121,20 @@ describe('Op schema — validation rules (03 §1)', () => {
   it('unknown op rejected', () => {
     bad({ op: 'slot.rename', date: '2026-11-09', hour: 9 });
   });
+  it('[Movie-card] released/note 新字段：合法通过、越界拒绝', () => {
+    ok({
+      op: 'movie.add',
+      year: 2026,
+      title: '沙丘2',
+      released: '2024',
+      note: '视听盛宴',
+    });
+    ok({ op: 'movie.patch', id: UUID_A, released: '2024 年引进' });
+    ok({ op: 'movie.patch', id: UUID_A, note: 'x'.repeat(20000) });
+    bad({ op: 'movie.add', year: 2026, released: 'a'.repeat(201) });
+    bad({ op: 'movie.patch', id: UUID_A, released: 'a'.repeat(201) });
+    bad({ op: 'movie.patch', id: UUID_A, note: 'x'.repeat(20001) });
+  });
 });
 
 describe('OpsSchema array bounds', () => {

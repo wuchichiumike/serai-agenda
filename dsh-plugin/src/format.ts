@@ -16,6 +16,12 @@ import type {
   YearView,
 } from '@serai-agenda/shared';
 
+/** 长文本压成单行并截断（默认 60 字，超出加 …），用于列表行的备注类字段 */
+function clip(s: string, max = 60): string {
+  const one = s.replace(/\s+/g, ' ').trim();
+  return one.length > max ? `${one.slice(0, max)}…` : one;
+}
+
 const MOOD_CN = ['开心', '不错', '一般', '低落', '烦躁'];
 const WEATHER_CN = ['晴', '多云', '阴', '雨', '雪'];
 
@@ -127,7 +133,12 @@ export function year(v: YearView): string {
   lines.push(
     movies.length === 0
       ? '电影：（无）'
-      : `电影：\n${movies.map((m) => `  《${m.title}》${m.rate > 0 ? ` ${m.rate}/5` : ''} id=${m.id}`).join('\n')}`,
+      : `电影：\n${movies
+          .map(
+            (m) =>
+              `  《${m.title}》${m.released.trim() !== '' ? ` (${m.released.trim()})` : ''}${m.rate > 0 ? ` ${m.rate}/5` : ''}${m.note.trim() !== '' ? ` 观后感：${clip(m.note, 60)}` : ''} id=${m.id}`,
+          )
+          .join('\n')}`,
   );
   if (v.notes.trim() !== '') lines.push(`备注：${v.notes}`);
   lines.push(

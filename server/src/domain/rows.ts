@@ -57,7 +57,10 @@ export const TABLES = {
     pk: ['id'],
     cols: ['id', 'year', 'title', 'author', 'rate', 'note', 'position', 'updated_at'],
   },
-  movies: { pk: ['id'], cols: ['id', 'year', 'title', 'rate', 'position', 'updated_at'] },
+  movies: {
+    pk: ['id'],
+    cols: ['id', 'year', 'title', 'released', 'rate', 'note', 'position', 'updated_at'],
+  },
   projects: {
     pk: ['id'],
     cols: [

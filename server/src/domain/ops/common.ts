@@ -24,7 +24,7 @@ const DEFAULTS: Partial<Record<TableName, Record<string, string | number | null>
   todos: { text: '', done: 0 },
   list_items: { text: '', city: '', done: 0 },
   readings: { title: '', author: '', rate: 0, note: '' },
-  movies: { title: '', rate: 0 },
+  movies: { title: '', released: '', rate: 0, note: '' },
   projects: {
     title: '',
     priority: 'B',

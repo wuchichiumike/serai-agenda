@@ -36,7 +36,9 @@ type MovieRow = {
   id: string;
   year: number;
   title: string;
+  released: string;
   rate: number;
+  note: string;
   position: number;
 };
 
@@ -70,7 +72,7 @@ export function getYearView(db: DatabaseSync, year: number): YearView {
     .all(year) as ReadRow[];
   const movies = db
     .prepare(
-      'SELECT id, year, title, rate, position FROM movies WHERE year = ? ORDER BY position ASC',
+      'SELECT id, year, title, released, rate, note, position FROM movies WHERE year = ? ORDER BY position ASC',
     )
     .all(year) as MovieRow[];
 
