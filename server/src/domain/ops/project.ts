@@ -55,14 +55,14 @@ function nextIdx(db: Parameters<OpHandler['apply']>[1], projectId: string, grp: 
   return Number(r.n);
 }
 
-/** [Project-v2] 新建 = 3 组 × 3 条（9 行 items + 3 行 groups）；条目走 ghost 追加 */
+/**
+ * [Project-v3] 新建 = 3 个组行、0 个条目行（v2 的 3×3 预插空行让前端
+ * 「3 实 + 3 虚」六行并存；空行改由 ghost 首次输入 → item.add 产生）。
+ */
 export const projectCreate: OpHandler<OpOf<'project.create'>> = {
   touches: (op) => {
     const keys = [keyOf('projects', [op.id!])];
-    for (let g = 0; g < 3; g++) {
-      keys.push(keyOf('project_groups', [op.id!, g]));
-      for (let i = 0; i < 3; i++) keys.push(keyOf('project_items', [op.id!, g, i]));
-    }
+    for (let g = 0; g < 3; g++) keys.push(keyOf('project_groups', [op.id!, g]));
     return keys;
   },
   apply: (op, db, now) => {
@@ -84,13 +84,7 @@ export const projectCreate: OpHandler<OpOf<'project.create'>> = {
     const insG = db.prepare(
       'INSERT INTO project_groups(project_id, grp, title, updated_at) VALUES (?, ?, ?, ?)',
     );
-    const ins = db.prepare(
-      'INSERT INTO project_items(project_id, grp, idx, text, done, updated_at) VALUES (?, ?, ?, ?, 0, ?)',
-    );
-    for (let g = 0; g < 3; g++) {
-      insG.run(op.id!, g, '', now);
-      for (let i = 0; i < 3; i++) ins.run(op.id!, g, i, '', now);
-    }
+    for (let g = 0; g < 3; g++) insG.run(op.id!, g, '', now);
   },
   preview: (op) => ({
     kind: 'add',

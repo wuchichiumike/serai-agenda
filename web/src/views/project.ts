@@ -121,11 +121,13 @@ function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
   // [Project-v2 p2] 进度规则：filledCount==0 不显示进度（只剩日期·心情）
   if (r.filledCount > 0) parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
   const subHtml = parts.join('<span class="prow-sep">·</span>');
-  // [Project-redesign p2] 移动列表行左滑露出「归档」（左滑手势在 wireMobileView 接线）
-  const act =
-    mobile && !r.archived
-      ? `<button class="prow-act" data-act="archive-project" data-id="${r.id}">${t('project.archive')}</button>`
-      : '';
+  // [Project-redesign p2] 移动列表行左滑露出「归档」；
+  // [Project-v3] 归档行右滑露出红色「删除」（hardDelete 确认 sheet，与 ⋯ 菜单同一条链路）
+  const act = mobile
+    ? r.archived
+      ? `<button class="prow-act prow-del" data-act="del-project" data-id="${r.id}">${t('project.del')}</button>`
+      : `<button class="prow-act" data-act="archive-project" data-id="${r.id}">${t('project.archive')}</button>`
+    : '';
   return `<div class="prow-wrap" data-id="${r.id}">${act}<button class="prow ${activeId === r.id ? 'active' : ''}" data-act="pick-project" data-id="${r.id}">
     <span class="prow-main">
       <span class="prow-title">${recur}${esc(r.title || t('project.untitled'))}</span>

@@ -192,12 +192,16 @@ const cases: Case[] = [
     make: (id) => ({ op: 'project.unarchive', id }),
   },
   {
+    // [Project-v3] create 不再预插条目行 → 先 item.add 种一行，project.item 才有目标行
     op: 'project.item',
-    seed: (t) =>
-      Object.values(
+    seed: (t) => {
+      const pid = Object.values(
         applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
-      )[0]!,
-    make: (pid) => ({ op: 'project.item', projectId: pid, grp: 1, idx: 2, text: '跑实验' }),
+      )[0]!;
+      applyOps(t.ctx, [{ op: 'project.item.add', projectId: pid, grp: 1, text: '种子' }], meta());
+      return pid;
+    },
+    make: (pid) => ({ op: 'project.item', projectId: pid, grp: 1, idx: 0, text: '跑实验' }),
   },
   {
     // [Project-v2 p1] 真删除：物理删 + 级联子行，撤销整案还原
@@ -217,11 +221,22 @@ const cases: Case[] = [
     make: (pid) => ({ op: 'project.item.add', projectId: pid, grp: 0, text: '新条目' }),
   },
   {
+    // [Project-v3] 组内先 add 两行，remove 才有目标行
     op: 'project.item.remove',
-    seed: (t) =>
-      Object.values(
+    seed: (t) => {
+      const pid = Object.values(
         applyOps(t.ctx, [{ op: 'project.create', title: 'P' }], meta()).created,
-      )[0]!,
+      )[0]!;
+      applyOps(
+        t.ctx,
+        [
+          { op: 'project.item.add', projectId: pid, grp: 0, text: '甲' },
+          { op: 'project.item.add', projectId: pid, grp: 0, text: '乙' },
+        ],
+        meta(),
+      );
+      return pid;
+    },
     make: (pid) => ({ op: 'project.item.remove', projectId: pid, grp: 0, idx: 1 }),
   },
   {

@@ -152,7 +152,13 @@ export function projects(list: ProjectBrief[], archivedCount = 0): string {
   if (list.length === 0) return `（没有项目）${tail}`;
   return (
     list
-      .map((p) => `- [${p.priority}] ${p.title || '（未命名）'}${p.date ? ` 截止 ${p.date}` : ''} 进度 ${p.doneCount}/${p.filledCount} id=${p.id}`)
+      // [Project-v3] 与前端进度规则一致：filledCount==0（无任何已写入条目）不显示进度
+      .map(
+        (p) =>
+          `- [${p.priority}] ${p.title || '（未命名）'}${p.date ? ` 截止 ${p.date}` : ''}${
+            p.filledCount > 0 ? ` 进度 ${p.doneCount}/${p.filledCount}` : ''
+          } id=${p.id}`,
+      )
       .join('\n') + tail
   );
 }

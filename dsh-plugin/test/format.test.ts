@@ -8,6 +8,7 @@ import type {
   DayBrief,
   DayView,
   OpPreview,
+  Project,
   ProjectBrief,
   YearView,
 } from '@serai-agenda/shared';
@@ -84,6 +85,44 @@ describe('format.projects · 归档尾行（[Project-redesign p2]）', () => {
     expect(format.projects([p])).not.toContain('已归档');
     expect(format.projects([p], 3)).toMatch(/已归档 3 个$/);
     expect(format.projects([], 1)).toBe('（没有项目）\n已归档 1 个');
+  });
+  it('[Project-v3] filledCount==0 的行不显示进度（与前端规则一致）', () => {
+    const bare: ProjectBrief = { ...p, doneCount: 0, filledCount: 0 };
+    expect(format.projects([bare])).toBe(
+      '- [A] 论文投稿 截止 2026-12-01 id=3f2504e0-4f89-41d3-9a0c-42495f2b8a77',
+    );
+    expect(format.projects([bare])).not.toContain('进度');
+  });
+});
+
+describe('format.project · [Project-v3] 0 条目组渲染', () => {
+  const base: Project = {
+    id: '3f2504e0-4f89-41d3-9a0c-42495f2b8a77',
+    title: '论文投稿',
+    priority: 'B',
+    date: null,
+    mood: null,
+    goals: '',
+    summary: '',
+    weekMask: 0,
+    position: 1,
+    groups: [0, 1, 2].map((g) => ({ grp: g, title: '', items: [] })),
+  };
+  it('create 后的新 shape：组存在无行 → 无组行输出，只剩标题行', () => {
+    expect(format.project(base)).toBe('项目「论文投稿」[B] id=3f2504e0-4f89-41d3-9a0c-42495f2b8a77');
+  });
+  it('有行的组照常渲染（坐标 = grp,idx）', () => {
+    const withRows: Project = {
+      ...base,
+      groups: [
+        { grp: 0, title: '', items: [{ grp: 0, idx: 0, text: '写引言', done: true }] },
+        { grp: 1, title: '', items: [] },
+      ],
+    };
+    const text = format.project(withRows);
+    expect(text).toContain('任务分解：');
+    expect(text).toContain('[x] (0,0) 写引言');
+    expect(text).not.toContain('进展记录');
   });
 });
 
