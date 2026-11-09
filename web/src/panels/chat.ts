@@ -132,15 +132,25 @@ export async function readSse(
 
 /* —— 会话与发送 —— */
 
+/** 历史加载网络失败时的只读提示行（下次 send 的 ensureConv 会重试） */
+const LOAD_FAIL_TEXT = '历史加载失败，将重试';
+
+function noteLoadFail(): void {
+  const last = msgs[msgs.length - 1];
+  if (last && last.role === 'bot' && last.text.includes(LOAD_FAIL_TEXT)) return;
+  msgs.push({ role: 'bot', text: LOAD_FAIL_TEXT });
+  renderChat();
+}
+
 async function ensureConv(): Promise<string> {
   if (convId) return convId;
   const stored = localStorage.getItem(CONV_KEY);
   if (stored) {
-    convId = stored;
     try {
       const detail = await api.get<ConversationDetail>(
         `api/agent/conversations/${stored}`,
       );
+      convId = stored;
       msgs.length = 0;
       // 按消息顺序内嵌提案卡片（assistant.meta.proposalId 关联）
       const byId = new Map(detail.proposals.map((p) => [p.id, p]));
@@ -164,8 +174,15 @@ async function ensureConv(): Promise<string> {
         if (!placed.has(p.id)) msgs.push({ role: 'proposal', proposal: p });
       renderChat();
       return stored;
-    } catch {
-      // 会话已失效：新建
+    } catch (e) {
+      // 仅 404/401 视为会话失效 → 新建并覆盖 localStorage；
+      // 网络错误（fetch 抛 TypeError → ApiError('Network',0)）与 5xx：
+      // 保留 stored 与 localStorage，本次只读提示，convId 留空让下次调用重试。
+      if (!(e instanceof ApiError && (e.status === 404 || e.status === 401))) {
+        convId = null;
+        noteLoadFail();
+        throw e;
+      }
     }
   }
   const created = await api.post<{ id: string }>('api/agent/conversations', {});
@@ -304,6 +321,12 @@ const CHIPS = [
 ];
 
 export function mount(): void {
+  // 刷新后立即加载历史（bug 修复：原来只在首次 send 才 GET）。
+  // 与 status 回调里的 greet() 并发安全：ensureConv 成功会清空 msgs 载历史重渲染，
+  // greet 有 msgs.length 守卫——谁先到都收敛到正确终态。
+  void ensureConv().catch(() => {
+    /* 网络失败已在 noteLoadFail 提示，静默等下次 send 重试 */
+  });
   const chips = document.getElementById('chips');
   if (chips) {
     chips.innerHTML = CHIPS.map((c) => `<button>${esc(c)}</button>`).join('');
