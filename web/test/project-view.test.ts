@@ -227,7 +227,7 @@ describe('归档组（[Project-redesign p2]）', () => {
     const archRow = html.slice(html.indexOf('data-id="p9"'));
     expect(archRow.slice(0, 400)).not.toContain('data-act="archive-project"');
   });
-  it('[Project-v3] 移动归档行带右滑「删除」按钮（del-project 真删链路）；活跃行不带', async () => {
+  it('[Project-v3] 移动归档行带左滑「删除」按钮（del-project 真删链路）；活跃行不带', async () => {
     localStorage.setItem('sa.projGroups', JSON.stringify({ archived: true }));
     const html = await renderMobile({ view: 'project' });
     expect(html).toContain('class="prow-act prow-del" data-act="del-project" data-id="p9"');

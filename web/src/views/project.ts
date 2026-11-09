@@ -122,7 +122,7 @@ function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
   if (r.filledCount > 0) parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
   const subHtml = parts.join('<span class="prow-sep">·</span>');
   // [Project-redesign p2] 移动列表行左滑露出「归档」；
-  // [Project-v3] 归档行右滑露出红色「删除」（hardDelete 确认 sheet，与 ⋯ 菜单同一条链路）
+  // [Project-v3] 归档行左滑露出红色「删除」（hardDelete 确认 sheet，与 ⋯ 菜单同一条链路）
   const act = mobile
     ? r.archived
       ? `<button class="prow-act prow-del" data-act="del-project" data-id="${r.id}">${t('project.del')}</button>`

@@ -698,8 +698,6 @@ body.embed .logout-btn { display: none; }
   .prow-wrap { position: relative; overflow: hidden; border-radius: 14px; margin-bottom: 8px; }
   .prow { width: 100%; text-align: left; display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 12px 14px; transition: transform .18s ease; position: relative; z-index: 1; }
   .prow.swiped { transform: translateX(-84px); }
-  /* [Project-v3] 归档行右滑露出「删除」（与左滑归档对称） */
-  .prow.swiped-r { transform: translateX(84px); }
   .prow-main { flex: 1; min-width: 0; display: block; }
   .prow-title { display: block; font-family: var(--serif); font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prow-recur { color: var(--accent); margin-right: 4px; }
@@ -767,8 +765,8 @@ body.embed .logout-btn { display: none; }
 .pd-readonly input, .pd-readonly textarea, .pd-readonly .icon-row, .pd-readonly .prio, .pd-readonly .pd-menu-btn { pointer-events: none; opacity: .72; }
 @media (max-width: 768px) {
   .prow-act { position: absolute; top: 0; bottom: 0; right: 0; width: 84px; border: 0; border-radius: 0 14px 14px 0; background: var(--warm-soft); color: #9a4434; font-size: 14px; }
-  /* [Project-v3] 归档行右滑动作在左侧（现有红调与归档钮一致） */
-  .prow-act.prow-del { left: 0; right: auto; border-radius: 14px 0 0 14px; }
+  /* [Project-v3 fix] 归档行删除钮与归档钮同侧（左滑露出，右侧 84px 红调） */
+  .prow-act.prow-del { background: var(--warm-soft); color: #9a4434; }
   .pd-banner { padding: 10px 12px; font-size: 14px; }
   .pd-banner .pd-restore { min-height: 34px; padding: 6px 16px; }
 }

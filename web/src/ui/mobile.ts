@@ -126,13 +126,12 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
   let sw: { x: number; y: number; t: number } | null = null;
 
   /* [Project-redesign p2] 行左滑：列表行露出「归档」、详情行露出「移组/删除」。
-     [Project-v3] 归档列表行右滑露出「删除」（与左滑对称，同一状态机）。 */
+     [Project-v3] 归档列表行同样左滑露出「删除」（与活跃行左滑归档同一状态机，不支持右滑）。 */
   let rowSw: {
     x: number;
     y: number;
     el: HTMLElement;
     dx: number;
-    canR: boolean;
   } | null = null;
   viewEl.addEventListener(
     'touchstart',
@@ -146,9 +145,7 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
       }
       const p = e.touches[0];
       if (!p) return;
-      // 右滑动作区只挂在归档列表行（.prow-del 是 .prow 的兄弟节点）
-      const canR = !!row.parentElement?.querySelector('.prow-del');
-      rowSw = { x: p.clientX, y: p.clientY, el: row, dx: 0, canR };
+      rowSw = { x: p.clientX, y: p.clientY, el: row, dx: 0 };
     },
     { passive: true },
   );
@@ -167,7 +164,6 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
       }
       s.dx = dx;
       if (dx < -6) s.el.style.transform = `translateX(${Math.max(dx, -124)}px)`;
-      else if (s.canR && dx > 6) s.el.style.transform = `translateX(${Math.min(dx, 84)}px)`;
     },
     { passive: true },
   );
@@ -177,10 +173,9 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
     if (!s) return;
     s.el.style.transform = '';
     viewEl
-      .querySelectorAll('.prow.swiped, .prow.swiped-r, .bullet.swiped')
-      .forEach((n) => n.classList.remove('swiped', 'swiped-r'));
+      .querySelectorAll('.prow.swiped, .bullet.swiped')
+      .forEach((n) => n.classList.remove('swiped'));
     if (s.dx < -56) s.el.classList.add('swiped');
-    else if (s.canR && s.dx > 56) s.el.classList.add('swiped-r');
   };
   viewEl.addEventListener('touchend', endRowSwipe);
   viewEl.addEventListener('touchcancel', endRowSwipe);
@@ -189,7 +184,7 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
     'click',
     (e) => {
       const open = viewEl.querySelector<HTMLElement>(
-        '.prow.swiped, .prow.swiped-r, .bullet.swiped',
+        '.prow.swiped, .bullet.swiped',
       );
       if (!open) return;
       const t = e.target as HTMLElement;
@@ -200,7 +195,7 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
       )
         return;
       e.stopPropagation();
-      open.classList.remove('swiped', 'swiped-r');
+      open.classList.remove('swiped');
     },
     true,
   );
