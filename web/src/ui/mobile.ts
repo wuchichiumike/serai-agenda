@@ -7,6 +7,7 @@
 
 import { parseYmd } from '@serai-agenda/shared/dates';
 import * as router from '../router.js';
+import * as mcalendar from './mcalendar.js';
 import * as store from '../store.js';
 
 export const mobileUi = {
@@ -89,6 +90,12 @@ export function wireMobileView(viewEl: HTMLElement, rerender: () => void): void 
         mobileUi.calYear = Number(el.dataset.v) || 0;
         rerender();
         return;
+      case 'cal-pick-day': {
+        // 三年年历（手机版）：迷你格日期字号小，点中某天后弹出该月放大月历二次确认具体日期 → 日计划
+        const k = el.dataset.date ?? '';
+        if (k) mcalendar.openDayPicker(k);
+        return;
+      }
       case 'month-sel': {
         const k = el.dataset.date ?? '';
         if (!k) return;

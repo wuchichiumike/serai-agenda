@@ -57,7 +57,7 @@ export async function renderMobile(_route: Route): Promise<string> {
       <div class="mini-g">${WD_CN.map((w) => `<span class="w">${w}</span>`).join('')}${'<span></span>'.repeat(off)}${range(n)
         .map((i) => {
           const k = formatYmd(y, m + 1, i + 1);
-          return `<span class="d ${marks.has(k) ? 'has' : ''} ${k === today ? 'today' : ''}" data-act="goto-day" data-date="${k}">${i + 1}</span>`;
+          return `<span class="d ${marks.has(k) ? 'has' : ''} ${k === today ? 'today' : ''}" data-act="cal-pick-day" data-date="${k}">${i + 1}</span>`;
         })
         .join('')}</div></div>`;
     })

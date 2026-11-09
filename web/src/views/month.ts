@@ -46,9 +46,15 @@ function todoRows(m: MonthView, mk: string): ListRow[] {
   });
 }
 
+/** 路由日期归一化：月视图接受 YYYY-MM 与 YYYY-MM-DD（年历 goto-month 传整日期），统一取前 7 位 */
+export function monthKeyOf(route: Route, today: string): string {
+  const raw = route.date ?? (today ? today.slice(0, 7) : '');
+  return raw.slice(0, 7);
+}
+
 export async function render(route: Route): Promise<string> {
   const today = store.me()?.today ?? '';
-  const mk = route.date ?? (today ? today.slice(0, 7) : '');
+  const mk = monthKeyOf(route, today);
   const p = parseYm(mk);
   if (!p) return '<div class="sheet muted">月份非法</div>';
   const m = await store.month(mk);
@@ -119,7 +125,7 @@ export async function render(route: Route): Promise<string> {
 /** 手机版（Phone browsing views.month）：小月历 + 选中日安排 + TO DO + Habit 圆点 + 收支 */
 export async function renderMobile(route: Route): Promise<string> {
   const today = store.me()?.today ?? '';
-  const mk = route.date ?? (today ? today.slice(0, 7) : '');
+  const mk = monthKeyOf(route, today);
   const p = parseYm(mk);
   if (!p) return '<div class="sheet muted">月份非法</div>';
   const m = await store.month(mk);
