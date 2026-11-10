@@ -43,10 +43,11 @@ export const OP_QUICKREF = `Op 速查表（ops 数组每一项形如 { "op": "..
 - list.patch: id, text?/city?/done?            list.delete: id    list.move: id, after
 - reading.add: year, title?, author?, rate?(0-5), note?, id?, after?
 - reading.patch: id, title?/author?/rate?/note?   reading.delete: id
-- movie.add: year, title?, rate?, id?, after?  movie.patch: id, title?/rate?  movie.delete: id
+- movie.add: year, title?, released?, rate?, note?, id?, after?  movie.patch: id, title?/released?/rate?/note?  movie.delete: id
 - project.create: title?, priority?(A|B|C), date?(date|null), id?
 - project.patch: id, title?/priority?/date?/mood?/goals?/summary?/weekMask?(0-127)
 - project.delete: id                           软删（归档）
+- project.unarchive: id                        恢复已归档项目（清 deleted_at）
 - project.hardDelete: id                       [v2] 物理删除（级联条目/组，可撤销还原整案）
 - project.item: projectId, grp, idx, text?, done?   更新已存在的行（[v2] grp/idx 不限 3×5）
 - project.item.add: projectId, grp, text?, done?    [v2] 组内追加行 idx=max+1
