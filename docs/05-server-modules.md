@@ -5,23 +5,24 @@
 ```
 server/src/
 ├─ main.ts
-├─ config.ts
+├─ ctx.ts
+├─ config.ts  <!-- [SolAudit-A 2026-11-10] -->（树为 054486d 实况：补 ctx.ts 与下方 labels/persona/doctor）
 ├─ errors.ts
 ├─ db/{open.ts, migrate.ts, tx.ts}
 ├─ auth/{password.ts, users.ts, sessions.ts, ratelimit.ts}
 ├─ http/{app.ts, guards.ts, client-ip.ts, security-headers.ts, sse.ts}
 ├─ routes/{auth.ts, read.ts, ops.ts, changes.ts, agent.ts, events.ts, export.ts, static.ts}
-├─ domain/{rows.ts, apply.ts, ops/*.ts, position.ts, summarize.ts, preview.ts, undo.ts, coalesce.ts}
+├─ domain/{rows.ts, apply.ts, ops/{index,types,common,day,month,year,project}.ts, position.ts, labels.ts, summarize.ts, preview.ts, undo.ts, coalesce.ts}
 ├─ query/{day.ts, month.ts, year.ts, project.ts, calendar.ts, search.ts, stats.ts}
 ├─ agent/{llm.ts, tools.ts, prompt.ts, runner.ts, proposals.ts, rules.ts, persona.ts}   # persona.ts：16a2d32 新增（[SolAudit-C]）
 ├─ events/bus.ts
-├─ maintenance/{backup.ts, purge.ts, scheduler.ts}
+├─ maintenance/{backup.ts, purge.ts, scheduler.ts, doctor.ts}  <!-- [SolAudit-A 2026-11-10] -->
 └─ cli.ts
 ```
 
 通用约定：
 
-- 所有 DB 函数的第一个参数是 `db: DatabaseSync`，不使用全局单例。这样测试时可以注入内存库。
+- DB 函数的第一个参数是 `db: DatabaseSync`（domain 入口如 applyOps/undoChange/previewOps 是 `ctx: AppCtx`，内部取 ctx.db），不使用全局单例。这样测试时可以注入内存库。  <!-- [SolAudit-A 2026-11-10] -->
 - 时间统一由 `clock.now(): number` 提供，测试可以注入假时钟。`AppCtx = { db, config, clock, bus, log }`。
 - 业务错误一律抛 `AppError(code, message, details?)`（`errors.ts`），由 Fastify 的 `setErrorHandler` 统一转换成 04 §1 的格式。
 
@@ -32,11 +33,11 @@ async function main(): Promise<void>
 ```
 1. `const config = loadConfig(process.env)`；校验失败就打印缺失的变量名，然后 `process.exit(1)`。
 2. `mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })`。
-3. `const db = openDb(join(config.dataDir, 'agenda.db'))`；`runMigrations(db, migrationsDir)`。迁移之前，如果库文件已存在并且有待执行的迁移，先调用 `backupNow(db, 'pre-migrate')`。
-4. `await syncUsersFromConfig(db, config, clock)`；完成后执行 `config.owner.password = `（agent 同理），不再在内存里保留明文。
+3. `const db = openDb(join(config.dataDir, 'agenda.db'))`；`runMigrations(db, migrationsDir)`。迁移之前，如果库文件已存在并且有待执行的迁移，先调用 `backupNow(db, config.dataDir, 'pre-migrate')`。  <!-- [SolAudit-A 2026-11-10] -->
+4. `await syncUsersFromConfig(db, config, clock)`；完成后执行 `config.owner.password = ''`，agent 存在时同样 `config.agent.password = ''`，清空 config 里的明文（process.env 不清）。  <!-- [SolAudit-A 2026-11-10] --> 依据：main.ts:69-70
 5. `const app = await buildApp(ctx)`；`await app.listen({ host: config.host, port: config.port })`。
 6. `startScheduler(ctx)`。
-7. 收到 SIGTERM 或 SIGINT 时：`app.close()`，停掉 scheduler，`db.close()`，然后 `exit(0)`。
+7. 收到 SIGTERM 或 SIGINT 时：先停 scheduler，再 `app.close()`；close 完成（成功或失败）后 `db.close()`，然后 `exit(0)`；重复信号不重复执行。  <!-- [SolAudit-A 2026-11-10] --> 依据：main.ts shutdown()
 
 ## config.ts
 
@@ -46,7 +47,7 @@ export interface Config { host; port; dataDir; tzName; accessMode: 'cloudflare'|
   sessionTtlMs; tokenTtlMs; cookieSecure: boolean; llm: { baseUrl; apiKey; model; timeoutMs } | null;
   backupKeepDays; logLevel; version }
 export function loadConfig(env: NodeJS.ProcessEnv): Config
-export function allowedHosts(c: Config): Set<string>      // publicOrigins 的 host，加上 127.0.0.1:port、localhost:port
+export function allowedHosts(c: Config): Set<string>      // publicOrigins 的 host（含非默认端口），加上 127.0.0.1:port、localhost:port、[::1]:port、无端口的 127.0.0.1 与 localhost  <!-- [SolAudit-A 2026-11-10] -->
 export function allowedOrigins(c: Config): Set<string>    // publicOrigins 的 origin，加上 http://127.0.0.1:port、http://localhost:port
 ```
 - 用 zod 解析 env。`DATA_DIR` 里的 `~` 展开成 `os.homedir()`。
@@ -173,12 +174,12 @@ export function openSse(reply: FastifyReply): SseStream
 interface SseStream { send(event: string, data: unknown): void; comment(text: string): void; close(): void; onClose(fn): void }
 ```
 - 响应头：`Content-Type: text/event-stream`、`Cache-Control: no-cache, no-transform`、`X-Accel-Buffering: no`，然后调用 `reply.hijack()` 直接写 `reply.raw`。
-- 每 25 秒发一次 `comment('ping')`。客户端断开（`req.raw.on('close')`）时清理定时器。
+- 每 25 秒发一次 `comment('ping')`。响应流关闭（`reply.raw.on('close')`）时清理定时器并执行断连回调——断连检测必须挂响应流：Node ≥16 的 IncomingMessage 在请求体读完就发 close，挂 req.raw 会把长回合（LLM）提前杀死（修复记录 DELIVERY §5 / ae0ab7e）。  <!-- [SolAudit-A 2026-11-10] -->
 - 注意：Cloudflare 会缓冲没有流量的连接，所以保活必须保留。
 
 ## routes/*.ts
 
-每个文件导出一个 `register(app, ctx)`。路由只负责解析参数、调用 domain 或 query 函数、序列化结果，**不写业务逻辑**。
+每个文件导出一个 `registerXxxRoutes(app, ctx)`（registerAuthRoutes / registerReadRoutes / registerOpsRoutes / registerChangesRoutes / registerAgentRoutes / registerEventsRoutes / registerExportRoutes / registerStaticRoutes）。路由只负责解析参数  <!-- [SolAudit-A 2026-11-10] -->、调用 domain 或 query 函数、序列化结果，**不写业务逻辑**。
 
 | 文件 | 处理函数 → 调用 |
 | --- | --- |
@@ -188,7 +189,7 @@ interface SseStream { send(event: string, data: unknown): void; comment(text: st
 | `changes.ts` | `getChanges` → listChanges；`getChange`；`postUndo` → undoChange |
 | `agent.ts` | `getStatus`（响应含 persona `name`，16a2d32）；`getConversations`（排除归档，d213d94）；`postConversation`；`getConversation`（带 `archived`）；`postArchive`（幂等 204，迁移 004）；`postMessage` → openSse + runner.runTurn；`postApply` → proposals.applyProposal；`postDiscard` [SolAudit-C] |
 | `events.ts` | `getEvents` → openSse + bus.subscribe |
-| `export.ts` | `getExport` → exportAll(db) |
+| `export.ts` | `getExport` → exportAll(db, ctx.clock.now())  <!-- [SolAudit-A 2026-11-10] --> |
 | `static.ts` | `@fastify/static`，root 为 `web/dist`，按 04 §4 设置缓存头 |
 
 登录处理（`postLogin` 和 `postToken` 共用 `authenticate()`）：
@@ -220,7 +221,7 @@ export function parseKey(key: EntityKey): { table; pk: unknown[] }     // 数字
 export function readRow(db, key): Row | null
 export function restoreRow(db, key, row: Row | null, now: number): void  // null → DELETE；否则 INSERT OR REPLACE 全列
 export function fingerprint(row: Row | null): string                   // 02 §5
-export function scopesOfKey(key): string[]                             // 03 §3
+export function scopesOfKey(key: EntityKey, row: Row | null = null): string[]   // 03 §3；todos/list_items/readings/movies 从行数据推月份/年份  <!-- [SolAudit-A 2026-11-10] -->
 ```
 - SQL 语句按表缓存成 prepared statement。列名只来自上面的常量表，不拼接任何外部输入。
 - 对 `projects` 行做 `restoreRow` 时，如果目标 `deleted_at` 为 null 但当前不为 null，就把它清空（这就是「撤销删除」）。
@@ -229,7 +230,7 @@ export function scopesOfKey(key): string[]                             // 03 §3
 
 ```ts
 export function applyOps(ctx: AppCtx, ops: unknown, meta: ApplyMeta): ApplyResult
-export function previewOps(ctx: AppCtx, ops: unknown): OpPreview[]
+export function previewOps(ctx: AppCtx, ops: unknown): OpPreview[]   // 实现位于 domain/preview.ts  <!-- [SolAudit-A 2026-11-10] -->
 type ApplyMeta = { userId; sessionId?; source: Source; summary?; proposalId?; coalesceKey? }
 type ApplyResult = { changeId: string | null; noop: boolean; scopes: string[]; summary: string; created: Record<string,string>; preview: OpPreview[] }
 ```
@@ -247,15 +248,15 @@ export const handlers: { [K in Op['op']]: OpHandler<Extract<Op, { op: K }>> }
 
 `applyOps` 里 preview 的顺序：先对每个 Op 依次执行「preview → apply」，再进行下一个 Op。这样后一个 Op 的 preview 能看到前一个 Op 写入后的状态。
 
-## domain/position.ts · summarize.ts · preview.ts · coalesce.ts · undo.ts
+## domain/position.ts · labels.ts · summarize.ts · preview.ts · coalesce.ts · undo.ts  <!-- [SolAudit-A 2026-11-10] -->（formatDateLabel/hourLabel/monthLabel 在 labels.ts）
 
 ```ts
-export function positionAfter(db, table: 'todos'|'list_items'|'readings'|'movies'|'projects', scope: Record<string, unknown>, after?: string | null): { position: number; renumbered: EntityKey[] }
+export function positionAfter(db, table: 'todos'|'list_items'|'readings'|'movies'|'projects', scope: Record<string, unknown>, after?: string | null): { position: number; renumbered: EntityKey[]; renumberedBefore: Record<EntityKey, Row | null> }   // renumberedBefore = 重排行写前快照（D1 同族扩展）  <!-- [SolAudit-A 2026-11-10] -->
 export function summarize(ops: Op[], previews: OpPreview[]): string        // 03 §6
 export function formatDateLabel(date: string, today: string): string       // '11/10 周二（明天）'，和 prototype 的 fmtDate 一致
-export function findCoalesceTarget(db, clock, meta: ApplyMeta): ChangeRow | null   // 03 §4
-export function undoChange(ctx, changeId: string, meta: { userId; role; sessionId; force?: boolean }): { changeId: string; scopes: string[] }  // 03 §8
-export function listChanges(db, opts: { limit; before? }): ChangeBrief[]
+export function findCoalesceTarget(db, clock, meta: ApplyMeta, ops: Op[]): ChangeRow | null   // 03 §4；服务端从 ops 与目标 change 双向推导 fieldKey 并校验等于 coalesceKey  <!-- [SolAudit-A 2026-11-10] -->
+export function undoChange(ctx, changeId: string, meta: { userId; role; sessionId?; force?: boolean }):  <!-- [SolAudit-A 2026-11-10] --> { changeId: string; scopes: string[] }  // 03 §8
+export function listChanges(db, clock, opts: { limit; before? }): ChangeBrief[]  <!-- [SolAudit-A 2026-11-10] -->
 ```
 - `undoable` 的判定条件：`undone_by` 为空、`before` 不是 `'{}'`，并且 `at` 距今不超过 30 天。undo 产生的 change 同样适用这条规则，所以撤销本身也可以再撤销。
 - 撤销记录的 `before` 快照只保留 30 天，到期后由 purge 任务把 `before` 置为 `'{}'`，同时 undoable 变成 false。
@@ -303,22 +304,22 @@ export class EventBus {
 ## maintenance/*.ts
 
 ```ts
-export function backupNow(db, dataDir: string, tag: 'daily'|'pre-migrate'|'manual'): string   // 返回备份文件路径
-export function pruneBackups(dataDir: string, keepDays: number): number
-export function purgeOld(db, clock): { sessions: number; failures: number; projects: number; snapshots: number }
+export function backupNow(db, dataDir: string, tag: 'daily'|'pre-migrate'|'manual', now: number = Date.now()): string   // 返回备份文件路径  <!-- [SolAudit-A 2026-11-10] -->
+export function pruneBackups(dataDir: string, keepDays: number, now: number = Date.now()): number  <!-- [SolAudit-A 2026-11-10] -->
+export function purgeOld(db, clock): { sessions: number; failures: number; projects: number; snapshots: number; conversations: number }  <!-- [SolAudit-A 2026-11-10] -->
 export function startScheduler(ctx): () => void
 ```
 - `backupNow`：执行 `VACUUM INTO '<dataDir>/backups/agenda-YYYYMMDD-HHmmss-<tag>.db'`，完成后 `chmod 600`。路径由代码生成，不接受外部输入。
-- `purgeOld`：删除过期 sessions；删除 24 小时前的 login_failures；物理删除 `deleted_at` 超过 30 天的项目；把 30 天前 changes 的 `before` 置为 `'{}'`。
+- `purgeOld`：删除过期 sessions；删除 24 小时前的 login_failures；物理删除 `deleted_at` 超过 30 天的项目；把 30 天前 changes 的 `before` 置为 `'{}'`；物理删除归档超过 7 天的 agent 会话（依次删 proposals、agent_messages、会话行；活跃会话不清）。  <!-- [SolAudit-A 2026-11-10] --> 依据：maintenance/purge.ts
 - `startScheduler`：启动时检查今天是否已有 daily 备份，没有就立刻备份一次。之后每小时检查一次：本地时间 03:00 以后，如果当天还没有 daily 备份就备份，然后执行 `pruneBackups` 和 `purgeOld`。用 `setInterval`，返回一个 stop 函数。
 
 ## cli.ts（`pnpm agenda <cmd>`，bin 名为 `agenda`）
 
 | 命令 | 行为 |
 | --- | --- |
-| `check-env` | 校验 `.env` 格式和必填项，只输出 `KEY=<set>` / `KEY=<missing>`，**不打印任何值** |
+| `check-env` | 校验 `.env` 格式、配置合法性与文件权限；逐项输出 `KEY=<set>` / `KEY=<missing>`（必填缺失）/ `KEY=<default>`（可选未填），**不打印任何值** |  <!-- [SolAudit-A 2026-11-10] --> 依据：cli.ts cmdCheckEnv
 | `backup` | 加载 config，执行 `backupNow(..., 'manual')`，打印备份路径 |
-| `doctor` | 见 09 §5 |
+| `doctor` | 九项自检，见 09 §5；异步命令，程序化调用走 `runAsync(['doctor'])`（同步 `run` 的 doctor 分支打印用法）；有失败项退出码 1（D9） |  <!-- [SolAudit-A 2026-11-10] -->
 | `sessions [--revoke <id>\|--revoke-all]` | 列出或吊销会话 |
 | `export <file>` | 和 `/api/export` 输出同样的 JSON |
 

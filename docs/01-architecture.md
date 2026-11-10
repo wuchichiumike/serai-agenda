@@ -69,22 +69,25 @@ serai-agenda/
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `HOST` | `127.0.0.1` | 不允许是 `0.0.0.0`，否则启动时报错，除非同时设 `ALLOW_PUBLIC_BIND=1` |
-| `PORT` | `8080` | |
-| `DATA_DIR` | `~/Library/Application Support/SerAI Agenda` | 存放 db 和 backups |
-| `TZ_NAME` | `Asia/Shanghai` | 用于计算「今天」 |
+| `HOST` | `127.0.0.1` | 仅 `127.0.0.1` / `localhost` / `::1` 可直接使用；其它值（含 `0.0.0.0`）必须同时设 `ALLOW_PUBLIC_BIND=1`，否则启动报错 |  <!-- [SolAudit-A 2026-11-10] --> 依据：config.ts LOOPBACK 判定
+| `PORT` | `8080` | 1..65535 的整数 |
+| `ALLOW_PUBLIC_BIND` | 未设 | 可选；仅精确值 `1` 解锁非 loopback HOST |  <!-- [SolAudit-A 2026-11-10] -->
+| `DATA_DIR` | `~/Library/Application Support/SerAI Agenda` | 存放 db 和 backups；`~` / `~/` 前缀展开为主目录 |  <!-- [SolAudit-A 2026-11-10] -->
+| `TZ_NAME` | `Asia/Shanghai` | 用于计算「今天」；须通过运行时 `Intl.DateTimeFormat` 合法性校验，否则启动报错 |  <!-- [SolAudit-A 2026-11-10] -->
 | `ACCESS_MODE` | `cloudflare` | `cloudflare` \| `tailscale` \| `both`。只影响 install 脚本和 doctor 的检查项 |
-| `PUBLIC_ORIGINS` | `https://agenda.serainetwork.com` | 逗号分隔。用于 Origin 和 Host 校验。启用 tailscale 时追加 `https://caelum.taila9ec07.ts.net` |
-| `USERNAME` | — | 必填。唯一账号（role=owner）的用户名，已由用户填写 |
-| `PASSWORD` | — | 必填，明文。启动时哈希后存入 users 表（D8），已由用户填写 |
-| `AGENT_USERNAME` / `AGENT_PASSWORD` | 空 | 可选扩展：单独的 agent 账号（role=agent）。默认不配，AI 直接用 `USERNAME` / `PASSWORD` |
+| `PUBLIC_ORIGINS` | `https://agenda.serainetwork.com` | 逗号分隔，各项 trim 后必须能被 `new URL()` 解析（否则启动报错）。用于 Origin 和 Host 校验。启用 tailscale 时须手动追加 `https://caelum.taila9ec07.ts.net`（代码不自动追加） |  <!-- [SolAudit-A 2026-11-10] -->
+| `USERNAME` | — | 必填；trim + 转小写后须匹配 `^[a-z0-9._-]{2,32}$`。唯一账号（role=owner）的用户名，已由用户填写 |  <!-- [SolAudit-A 2026-11-10] -->
+| `PASSWORD` | — | 必填，明文，长度 ≥8（不去首尾空白）。启动时哈希后存入 users 表（D4 credentialsFile 同源 .env），已由用户填写 |  <!-- [SolAudit-A 2026-11-10] --> 依据：config.ts；D8 是 E2E 凭据传递、D4 才是 credentials 文件路径（DELIVERY §3）
+| `AGENT_USERNAME` / `AGENT_PASSWORD` | 空 | 可选：两项必须同填同空；填时用户名 trim+小写并匹配 `^[a-z0-9._-]{2,32}$`、不得与 USERNAME 相同，密码 ≥8。默认不配，AI 直接用 `USERNAME` / `PASSWORD` |  <!-- [SolAudit-A 2026-11-10] -->
 | `SESSION_TTL_DAYS` | `30` | cookie 会话，滑动续期 |
 | `TOKEN_TTL_HOURS` | `24` | Bearer token，不续期，过期后客户端重新换 |
-| `COOKIE_SECURE` | `1` | 只在本机 HTTP 开发时设 `0` |
+| `COOKIE_SECURE` | `1` | 仅接受 `0` / `1`。只在本机 HTTP 开发时设 `0` |  <!-- [SolAudit-A 2026-11-10] -->
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 已填 base URL、model 和 key | [SolAudit-C 2026-11-10：key 已填入并由 doctor 第 9 项真连验证通过（DELIVERY-PHASE6 §自检证据、DELIVERY §4.1「9/9 全 ✓」）] Tencent Cloud `deepseek/deepseek-flash`。三项任一为空时使用规则后备 |
 | `LLM_TIMEOUT_MS` | `60000` | |
 | `BACKUP_KEEP_DAYS` | `14` | |
 | `LOG_LEVEL` | `info` | |
+| `LOG_DIR` | `~/Library/Logs/SerAI Agenda` | 仅 deploy/install.sh 与 plist 模板读取，config.ts 不读 |  <!-- [SolAudit-A 2026-11-10] -->
+| `ENV_FILE` | 未设 | 仅 agenda CLI 读取：优先加载它指向的 .env，其次仓库根 .env、当前目录 .env（取首个存在者）；进程环境覆盖文件同名键 |  <!-- [SolAudit-A 2026-11-10] --> 依据：cli.ts envFileCandidates
 
 AI 客户端（dsh 插件或其它脚本）直接读取同一个 `.env` 里的 `USERNAME` / `PASSWORD`。如果需要指定服务地址，可以额外设置 `AGENDA_BASE_URL`，默认是 `http://127.0.0.1:8080`。
 
@@ -93,7 +96,7 @@ AI 客户端（dsh 插件或其它脚本）直接读取同一个 `.env` 里的 `
 ## 5. 安全模型
 
 - **网络暴露**：只监听 loopback。外部只能经 Cloudflare 或 tailnet 进来。
-- **Host 校验**：请求的 `Host` 必须在 `PUBLIC_ORIGINS` 的 host 列表里，或者是 `127.0.0.1:PORT` / `localhost:PORT`，否则返回 421。用于防 DNS rebinding。
+- **Host 校验**：请求的 `Host`（转小写）必须在 `PUBLIC_ORIGINS` 的 host 列表（URL.host，含非默认端口）里，或者是 `127.0.0.1:PORT` / `localhost:PORT` / `[::1]:PORT`，或无端口的 `127.0.0.1` / `localhost`，否则返回 421。用于防 DNS rebinding。  <!-- [SolAudit-A 2026-11-10] --> 依据：config.ts allowedHosts
 - **owner 会话**：cookie `sa_session`，属性 `HttpOnly; SameSite=Lax; Path=/; Secure`（`COOKIE_SECURE=1` 时）。值是 32 字节随机数的 base64url，数据库只存它的 sha256。
 - **CSRF**：用 cookie 鉴权的非 GET 请求必须同时满足两个条件：`Origin` 在允许列表中（`PUBLIC_ORIGINS` 加上 loopback origin），并且带请求头 `X-Agenda-CSRF: 1`。Bearer 请求不检查。
 - **agent token**：`Authorization: Bearer sat_<base64url>`，数据库只存 sha256。token 的权限见 `04-http-api.md` §2。

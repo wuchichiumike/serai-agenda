@@ -1,6 +1,6 @@
 # 04 · HTTP API
 
-前缀统一为 `/api`。请求体和响应体都是 JSON（SSE 端点除外）。所有 `/api/*` 响应都带 `Cache-Control: no-store`。
+前缀统一为 `/api`。请求体和响应体都是 JSON（SSE 端点除外）。普通 `/api/*` 响应带 `Cache-Control: no-store`；SSE 响应（`/api/events`、agent 消息流，hijack 后直写）带 `Cache-Control: no-cache, no-transform`。  <!-- [SolAudit-A 2026-11-10] --> 依据：http/sse.ts
 
 ## 1. 错误格式
 
@@ -10,7 +10,7 @@
 
 | code | HTTP | 场景 |
 | --- | --- | --- |
-| `ValidationError` | 400 | zod 校验失败；`details.issues` 是 zod 的 issues 数组 |
+| `ValidationError` | 400（Fastify 自身 4xx——body 解析失败、413 等——也转为本码并保留原状态码） | zod 校验失败；`details.issues` 为仅含 path/message/code 的数组；其它 ValidationError 可无 details |  <!-- [SolAudit-A 2026-11-10] --> 依据：http/app.ts setErrorHandler、errors.ts
 | `Unauthorized` | 401 | 没有会话、会话过期，或用户名密码错误 |
 | `Forbidden` | 403 | 角色不允许，或 CSRF/Origin 校验失败 |
 | `NotFound` | 404 | |
@@ -27,9 +27,9 @@
 `requireAuth(req)` 依次尝试两种凭据：
 
 1. 请求头 `Authorization: Bearer sat_…`：查 `sessions.kind='bearer'`。
-2. cookie `sa_session`：查 `sessions.kind='cookie'`；非 GET 请求还要过 CSRF 校验（01 §5）。
+2. cookie `sa_session`：查 `sessions.kind='cookie'`；GET/HEAD/OPTIONS 以外的请求还要过 CSRF 校验（01 §5）。  <!-- [SolAudit-A 2026-11-10] -->
 
-两种都失败就返回 401。鉴权成功后 `req.auth = { userId, role, sessionId, kind, client }`。
+两种都失败就返回 401。鉴权成功后 `req.auth = { userId, role, sessionId, kind, client, username, expiresAt }`。cookie 鉴权成功后每次重新 Set-Cookie，并在 last_seen 距今超过 5 分钟时更新库内 last_seen/expires_at（滑动续期）。  <!-- [SolAudit-A 2026-11-10] --> 依据：http/guards.ts、auth/sessions.ts touchSession
 
 | 能力 | owner | agent |
 | --- | --- | --- |
@@ -46,8 +46,8 @@
 
 | 方法 路径 | 鉴权 | 请求 | 响应 |
 | --- | --- | --- | --- |
-| `POST /api/auth/login` | 无（只校验 Origin） | `{ username, password }` | 200 `{ user: { username, role } }`，并 Set-Cookie。只允许 role=owner 登录；agent 账号走这里返回 403 |
-| `POST /api/auth/token` | 无 | `{ username, password, client?: string(≤32) }` | 200 `{ token, expiresAt, user }`。owner 和 agent 都可以；`client` 写入 `sessions.client`，并决定 change 的 source（`client==='dsh'` → `dsh`，其它值 → `api`） |
+| `POST /api/auth/login` | 无会话鉴权；Origin 存在时必须在允许列表 | `{ username: string(1..64), password: string(1..256) }` |  <!-- [SolAudit-A 2026-11-10] --> 依据：routes/auth.ts LoginBody/checkOriginIfPresent | 200 `{ user: { username, role } }`，并 Set-Cookie。只允许 role=owner 登录；agent 账号走这里返回 403 |
+| `POST /api/auth/token` | 无会话鉴权；Origin 存在时必须在允许列表 | `{ username: string(1..64), password: string(1..256), client?: string(≤32) }` |  <!-- [SolAudit-A 2026-11-10] --> | 200 `{ token, expiresAt, user }`。owner 和 agent 都可以；`client` 写入 `sessions.client`，并决定 change 的 source（`client==='dsh'` → `dsh`，其它值 → `api`） |
 | `POST /api/auth/logout` | 任意 | — | 204；删除当前 session 行，cookie 会话同时清除 cookie |
 | `GET /api/auth/me` | 任意 | — | `{ user: { username, role }, session: { kind, expiresAt }, tz, today }`；`today` 是按 `TZ_NAME` 计算的 `YYYY-MM-DD`，前端用它判断「今天」和当前小时 |
 | `GET /api/auth/sessions` | owner | — | 列出未过期的会话（不含 token） |
@@ -73,7 +73,7 @@
 
 | 方法 路径 | 请求 | 响应 |
 | --- | --- | --- |
-| `POST /api/ops` | `{ ops: Op[], summary?: string, coalesceKey?: string, dryRun?: boolean }` | `{ changeId: string\|null, noop: boolean, scopes: string[], summary: string, created: Record<string,string>, preview: OpPreview[] }`。`dryRun=true` 时只返回 preview，不写入，changeId 为 null |
+| `POST /api/ops` | `{ ops: Op[], summary?: string, coalesceKey?: string, dryRun?: boolean }` | `{ changeId: string\|null, noop: boolean, scopes: string[], summary: string, created: Record<string,string>, preview: OpPreview[] }`。`dryRun=true` 时不写入，返回完整响应包：`changeId=null, noop=false, scopes=[], summary='', created={}`，preview 为模拟结果。请求约束：ops 1..MAX_OPS_PER_CHANGE 项、summary ≤500 字、coalesceKey ≤200 字 |  <!-- [SolAudit-A 2026-11-10] --> 依据：routes/ops.ts Body
 | `GET /api/changes?limit=30&before=<changeId>` | — | `{ items: ChangeBrief[] }`，`ChangeBrief = { id, at, source, summary, username, undoable: boolean, undoneBy?: string }` |
 | `GET /api/changes/:id` | — | `ChangeBrief` 加 `ops` 和 `preview` |
 | `POST /api/changes/:id/undo` | `{ force?: boolean }` | `{ changeId: <新 undo change id>, scopes }` |
@@ -86,12 +86,12 @@
 | --- | --- | --- |
 | `GET /api/agent/status` | — | `{ mode: 'llm' \| 'rules', model?, name }`（`name` = persona 名，空串 = 未命名，前端显示默认「日程助手」；[SolAudit-B] name 字段 docs 原缺，`shared/views.ts AgentStatus`） |
 | `GET /api/agent/conversations` | — | 最近 20 个**未归档**会话的 `{ id, title, updatedAt }` |
-| `POST /api/agent/conversations` | — | `{ id }` |
+| `POST /api/agent/conversations` | — | 201 `{ id }` |  <!-- [SolAudit-A 2026-11-10] -->
 | `GET /api/agent/conversations/:id` | — | `{ id, archived, messages: ChatMessage[], proposals: ProposalView[] }`；只返回 user 和 assistant 消息，tool 消息不返回（`archived` 字段 [SolAudit-B] docs 原缺） |
-| `POST /api/agent/conversations/:id/messages` | `{ text: string(≤2000), view: { name, date } }` | **SSE 流**，事件见下表 |
+| `POST /api/agent/conversations/:id/messages` | `{ text: string(1..2000), view: { name: string(1..40), date: YYYY-MM-DD } }`；路径 id 须为 UUID（合法 UUID 的会话不存在时自动创建） | **SSE 流**（200），事件见下表；请求校验失败 400，同一会话已有执行中的回合 409 `Conflict`，流建立后的执行错误走 `error` 事件 |  <!-- [SolAudit-A 2026-11-10] --> 依据：routes/agent.ts MessageBody/running Map、agent/runner.ts ensureConversation
 | `POST /api/agent/conversations/:id/archive` | — | 204；归档当前会话（前端「＋ 新对话」调用；服务端保留 7 天可读，超期 purge 物理清理；[SolAudit-B] 端点 docs 原缺，`routes/agent.ts:79`） |
-| `POST /api/agent/proposals/:id/apply` | — | `{ changeId, scopes }`；失败时返回 `ProposalStale` 或 Op 错误 |
-| `POST /api/agent/proposals/:id/discard` | — | 204 |
+| `POST /api/agent/proposals/:id/apply` | — | `{ changeId, scopes }`；不存在：`NotFound`，非 pending：`Conflict`，指纹变化：`ProposalStale`（提案置 stale），Op 错误原样返回 |  <!-- [SolAudit-A 2026-11-10] --> 依据：agent/proposals.ts applyProposal
+| `POST /api/agent/proposals/:id/discard` | — | 204；不存在：`NotFound`，非 pending：`Conflict` |  <!-- [SolAudit-A 2026-11-10] -->
 
 `ProposalView = { id, status, preview: OpPreview[], changeId?: string }`
 
@@ -114,6 +114,6 @@
 
 ## 4. 静态资源
 
-- `GET /` 和所有非 `/api` 路径：返回 `web/dist` 下的文件。找不到文件时返回 `index.html`（hash 路由其实用不到这个回退，加上是为了保险）。
+- GET/HEAD 的非 `/api` 路径：返回 `web/dist` 下的文件。找不到文件时：`/assets/*`（带 hash 的构建产物）返回 404 JSON + `Cache-Control: no-store`，绝不回退（防止部署重启窗口把 HTML 当 JS/CSS 喂给浏览器/边缘缓存，[Project-v2]）；其它路径回退 `index.html`（index 不存在时 404）。  <!-- [SolAudit-A 2026-11-10] --> 依据：routes/static.ts setNotFoundHandler
 - `index.html` 返回 `Cache-Control: no-cache`；`assets/*`（文件名带 hash）返回 `max-age=31536000, immutable`。
 - 未登录时也返回 index.html，由前端检查 `/api/auth/me` 后显示登录页。静态文件里不包含任何数据。

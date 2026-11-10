@@ -1,10 +1,10 @@
 # 03 · 写操作协议（Op）、变更日志与撤销
 
-所有写入都通过 `applyOps(ctx, ops, meta)` 完成（D4）。包括网页上的手动编辑、网站 agent 的提案、dsh 插件和撤销，没有例外。Op 的定义放在 `shared/src/ops.ts`，用 zod 声明，并导出类型 `Op`。
+所有业务数据写入都通过 `applyOps(ctx, ops, meta)` 完成（D4）。包括网页上的手动编辑、网站 agent 的提案、dsh 插件。撤销走 `undoChange`（§8）：独立事务里 `restoreRow` 恢复快照并直接写 `source='undo'` 的 change，不经过 applyOps。  <!-- [SolAudit-A 2026-11-10] --> 依据：server/src/domain/undo.ts。Op 的定义放在 `shared/src/ops.ts`，用 zod 声明，并导出类型 `Op`。
 
 ## 1. Op 列表
 
-字段后面的 `?` 表示 patch 时可省略。所有字符串都受 `02 §2` 的长度约束。
+字段后面的 `?` 表示 patch 时可省略。所有字符串都受 `02 §2` 的长度约束。清单共 **32 个 Op**（原 26 个 + [Project-v2/v4] 新增 6 个项目 Op）。  <!-- [SolAudit-A 2026-11-10] -->
 
 ```ts
 type Op =
@@ -103,8 +103,8 @@ applyOps(ctx, ops, meta: { userId, sessionId, source, summary?, proposalId?, coa
      如果剩下的键为空：COMMIT，返回 { changeId: null, noop: true }
   6. 合并判断（§4）：命中就 UPDATE 已有 change，否则 INSERT 新 change
   7. COMMIT
-  8. events.publish({ type: 'change', changeId, scopes, source, sessionId })
-  9. return { changeId, scopes, summary, created: { [临时序号]: id } , diff: OpPreview[] }
+  8. 非 noop 时提交后 events.publish({ type: 'change', changeId, scopes, source, originSession: meta.sessionId })
+  9. return { changeId, noop, scopes, summary, created: { [临时序号]: id } , preview: OpPreview[] }  <!-- [SolAudit-A 2026-11-10] --> 依据：domain/apply.ts
 ```
 
 - `scopes` 由实体键推出：`slots:d/*` 和 `days:d` 推出 `day:d` 与 `month:d[0..7]`；`todos`、`habits`、`months` 推出 `month:m`；`years` 和年度清单推出 `year:y`；项目推出 `project:id` 与 `projects`。
@@ -128,7 +128,7 @@ applyOps(ctx, ops, meta: { userId, sessionId, source, summary?, proposalId?, coa
 
 ## 6. summary 文案
 
-`summarize(ops, before)` 生成一句中文摘要，用于活动列表和插件的返回值，最长 120 字：
+`summarize(ops, previews)` 生成一句中文摘要（依据：domain/summarize.ts  <!-- [SolAudit-A 2026-11-10] -->），用于活动列表和插件的返回值，最长 120 字：
 
 - 只有一个 Op 时，示例：「11/10 15:00 新增：和导师开会」「11/9 9:00 → 10:00：组会」「删除 11/11 10:00：牙医预约」「11 月待办：+ 买打印纸」「项目《论文投稿》：Priority A」。
 - 有多个 Op 时：取第一个 Op 的摘要，后面加「等 N 项」。
@@ -136,7 +136,7 @@ applyOps(ctx, ops, meta: { userId, sessionId, source, summary?, proposalId?, coa
 
 ## 7. OpPreview（diff）
 
-`previewOps(ops, tx)` 在只读事务里模拟执行（BEGIN 后执行再 ROLLBACK），为每个 Op 产出：
+`previewOps(ctx, ops)` 先校验 Op 并为缺省 id 预分配 uuid，再在只读事务里模拟执行（BEGIN 后逐 Op preview→apply 再 ROLLBACK，后一个 Op 的 preview 能看到前一个的模拟写入），为每个 Op 产出：  <!-- [SolAudit-A 2026-11-10] --> 依据：domain/preview.ts
 
 ```ts
 type OpPreview = {
@@ -152,7 +152,7 @@ type OpPreview = {
 
 ## 8. 撤销
 
-`undoChange(ctx, changeId, meta: { userId, sessionId, force?: boolean })`：
+`undoChange(ctx, changeId, meta: { userId, role, sessionId?, force?: boolean })`：  <!-- [SolAudit-A 2026-11-10] --> 依据：domain/undo.ts
 
 1. 读出这条 change。不存在：`NotFound`。已有 `undone_by`：`Conflict('already undone')`。agent 角色只能撤销 `user_id` 是自己的 change：`Forbidden`。
 2. `BEGIN IMMEDIATE`。对 `before` 里的每个键计算当前指纹，和 `after_fp` 比较。有不一致的键，并且 `force` 不为真：ROLLBACK，返回 `UndoConflict`（409），`details.keys` 列出不一致的键和它们当前的值摘要。
@@ -162,3 +162,5 @@ type OpPreview = {
 6. COMMIT，然后 publish。
 
 `restoreRow` 按 EntityKey 前缀分派到各表的 `upsertFullRow` / `deleteByPk`。实现放在 `server/src/domain/rows.ts`，用一张表元数据（表名、主键列、列清单）驱动，不为每张表单独手写。
+
+<!-- [SolAudit-A 2026-11-10] --> 补注（依据 domain/undo.ts）：变更列表/详情的 `undoable`（undone_by 为空、before ≠ '{}'、at 距今 ≤30 天）是展示层判定；`undoChange` 本身只检查 undone_by、角色权限与指纹冲突，不做 30 天窗口检查。
