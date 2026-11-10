@@ -127,7 +127,12 @@ export function year(v: YearView): string {
   lines.push(
     readings.length === 0
       ? '阅读：（无）'
-      : `阅读：\n${readings.map((r) => `  《${r.title}》${r.author ? ` ${r.author}` : ''}${r.rate > 0 ? ` ${r.rate}/5` : ''} id=${r.id}`).join('\n')}`,
+      : `阅读：\n${readings
+          .map(
+            (r) =>
+              `  《${r.title}》${r.author ? ` ${r.author}` : ''}${r.rate > 0 ? ` ${r.rate}/5` : ''}${r.note.trim() !== '' ? ` 笔记：${clip(r.note, 60)}` : ''} id=${r.id}`,
+          )
+          .join('\n')}`,
   );
   const movies = v.movies.filter((m) => m.title.trim() !== '');
   lines.push(
@@ -207,6 +212,11 @@ export function preview(list: OpPreview[]): string {
     .join('\n');
 }
 
+/**
+ * [DefectFix-DG3G7 · D7] 执行事实与调用方说明分离。
+ * summary 是调用方自述（缺省时服务端按 ops 生成），服务端不核验其内容；
+ * 写入证据只认上方 preview 的逐条事实，成功分支不再输出「已写入：{summary}」背书。
+ */
 export function applyResult(r: ApplyOpsResponse): string {
   const lines: string[] = [];
   lines.push(preview(r.preview));
@@ -215,7 +225,12 @@ export function applyResult(r: ApplyOpsResponse): string {
   } else if (r.noop) {
     lines.push(`无实际变化。change_id=${r.changeId}`);
   } else {
-    lines.push(`已写入：${r.summary}。change_id=${r.changeId}（可用 agenda_undo 撤销）`);
+    if (r.preview.length === 0) {
+      lines.push(`服务端未返回逐条事实（preview 为空），请勿据此宣称任何字段已写入。change_id=${r.changeId}（可用 agenda_undo 撤销）`);
+    } else {
+      lines.push(`以上 preview 为服务端逐条执行事实（条目级，不保证逐字段展示），写入内容以各行为准。change_id=${r.changeId}（可用 agenda_undo 撤销）`);
+    }
+    lines.push(`参考摘要（调用方说明，服务端不核验其内容）：${r.summary}`);
   }
   return lines.join('\n');
 }
