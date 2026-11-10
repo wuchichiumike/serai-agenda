@@ -26,6 +26,7 @@ import type { AgendaClient } from './agenda-client.js';
 import { AgendaError } from './agenda-client.js';
 import type { Config } from './config.js';
 import * as format from './format.js';
+import { getQuickref, getStalenessNote } from './schema-sync.js';
 
 /** 32 种 Op 的速查表（字段与 shared/ops.ts 的 zod schema 一致，docs/03 §1 + docs/PROJECT-REDESIGN 二期增补）。 */
 export const OP_QUICKREF = `Op 速查表（ops 数组每一项形如 { "op": "...", ... }）：
@@ -235,13 +236,17 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
     },
     output: textOutput,
     async execute(args, exec) {
+      // [DefectFix-DG4] 落后提示逐次前置；速查表走运行时快照（schema-sync），
+      // 工具描述注册期仍用捆绑常量 OP_QUICKREF（G2 元测试比对的是常量，不得改动）。
+      const note = getStalenessNote();
+      const withNote = (text: string) => (note === null ? text : `${note}\n${text}`);
       try {
         const parsed = OpsSchema.safeParse(args.ops);
         if (!parsed.success) {
           const issues = parsed.error.issues
             .map((i) => `- ${i.path.join('.') || '(root)'}: ${i.message}`)
             .join('\n');
-          return { text: `ops 校验失败，未发送请求：\n${issues}\n\n${OP_QUICKREF}` };
+          return { text: withNote(`ops 校验失败，未发送请求：\n${issues}\n\n${getQuickref()}`) };
         }
         const forced = config.confirmWrites;
         const body: Record<string, unknown> = { ops: parsed.data };
@@ -255,9 +260,9 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
         } else if (args.dry_run === true) {
           text += '\n\n（以上是 dry run 预览；确认无误后用 dry_run=false 正式写入。）';
         }
-        return { text };
+        return { text: withNote(text) };
       } catch (e) {
-        return { text: errText(e) };
+        return { text: withNote(errText(e)) };
       }
     },
   }));
