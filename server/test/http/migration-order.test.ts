@@ -11,6 +11,7 @@
  */
 
 import { mkdtempSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -231,5 +232,17 @@ describe('002–008 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 8, to: 8 });
     expect((db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n).toBe(9);
     db.close();
+  });
+
+  it('008 SQL 语句体逐字不变（[DefectFix-G6 P2-5] 红线：迁移已在生产库执行，注释可修、正文禁改，钉死防未来漂移）', () => {
+    const sql = readFileSync(path.join(MIGRATIONS, '008_backfill_items.sql'), 'utf8');
+    // 剥掉整行注释与空行，只留语句体（含缩进/换行逐字参与哈希）
+    const body = sql
+      .split('\n')
+      .filter((l) => l.trim() !== '' && !l.trim().startsWith('--'))
+      .join('\n');
+    expect(createHash('sha256').update(body).digest('hex')).toBe(
+      'a8f6c53075e29863a84f7768e88b44393f3d2c7b29a6ee54abd5035246fb6f24',
+    );
   });
 });
