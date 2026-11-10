@@ -311,6 +311,11 @@ export const en: Catalog<typeof zh> = {
   'settings.title': 'Settings',
   'settings.language': 'Language',
   'settings.langHint': 'Interface language — takes effect immediately.',
+  'settings.theme': 'Appearance',
+  'settings.themeHint': 'Color theme — takes effect immediately.',
+  'theme.paper': 'Rice Paper',
+  'theme.frost': 'Frost Porcelain',
+  'theme.night': 'Night Ink',
 
   /* —— 保存状态 —— */
   'status.saved': 'Saved',

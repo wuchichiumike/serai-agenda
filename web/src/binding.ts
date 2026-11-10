@@ -23,6 +23,7 @@ import { isLang, setLang, t } from './i18n/index.js';
 import * as router from './router.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
+import { isTheme, setTheme } from './theme.js';
 import {
   closePopups,
   projUi,
@@ -1399,6 +1400,11 @@ export function wire(root: HTMLElement): void {
       case 'set-lang': {
         const l = el.dataset.lang ?? '';
         if (isLang(l)) setLang(l); // onLangChange 订阅方负责全局重渲染
+        return;
+      }
+      case 'set-theme': {
+        const c = el.dataset.themeCode ?? '';
+        if (isTheme(c)) setTheme(c); // onThemeChange 订阅方负责重渲染（[Theme-port]）
         return;
       }
       default:

@@ -311,6 +311,11 @@ export const zh = {
   'settings.title': '设置',
   'settings.language': '语言',
   'settings.langHint': '界面显示语言，切换后立即生效。',
+  'settings.theme': '外观主题',
+  'settings.themeHint': '界面配色，切换后立即生效。',
+  'theme.paper': '米纸',
+  'theme.frost': '霜蓝瓷',
+  'theme.night': '夜墨',
 
   /* —— 保存状态 —— */
   'status.saved': '已保存',

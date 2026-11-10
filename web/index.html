@@ -17,6 +17,16 @@
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:image" content="https://agenda.serainetwork.com/logo-mark-v2.png" />
     <title>SerAI Agenda</title>
+    <script>
+      // [Theme-port] 首帧前应用持久化主题，联动 theme-color（真源在 src/theme.ts + styles.css 变量组）
+      (function () {
+        var t = 'a';
+        try { var v = localStorage.getItem('sa.theme'); if (v === 'b' || v === 'c') t = v; } catch (e) {}
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'b' ? '#eef2f6' : t === 'c' ? '#14120f' : '#f7f3ea');
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

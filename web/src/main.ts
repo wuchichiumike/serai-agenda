@@ -33,6 +33,7 @@ import * as reviewView from './views/review.js';
 import * as yearlyView from './views/yearly.js';
 import * as settingsView from './views/settings.js';
 import { monthAt, t, wdAt, onLangChange } from './i18n/index.js';
+import { initTheme, onThemeChange } from './theme.js';
 
 const TITLE_KEYS: Record<router.RouteView, string> = {
   day: 'title.day',
@@ -564,6 +565,11 @@ function mountShell(): void {
     chat.refresh();
     void renderRoute(router.currentRoute());
   });
+  // [Theme-port] 主题切换：外壳静态文案（含设置页主题名）+ 当前视图重渲染
+  onThemeChange(() => {
+    localizeShell();
+    void renderRoute(router.currentRoute());
+  });
 }
 
 function showLogin(): void {
@@ -574,6 +580,7 @@ function showLogin(): void {
 }
 
 async function boot(): Promise<void> {
+  initTheme(); // [Theme-port] 应用已持久化主题（index.html 内联脚本的兜底）
   if (embed.detect()) document.body.classList.add('embed');
   const me = await api.get<MeResponse>('/api/auth/me').catch(() => null);
   if (!me) {
