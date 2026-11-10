@@ -120,7 +120,7 @@
 - 迁移 008_backfill_items.sql：为每个现存 project_groups 组补齐 idx 0/1/2 空行
   （INSERT OR IGNORE × CROSS JOIN (0,1,2)，updated_at = 迁移执行时刻常量毫秒，与 006 同款写法）。
   已写入的行不受影响；v3 时代建的项目（0 条目）补齐 3 实项；老项目 15 行不变。
-  迁移 007 的 DELETE 保留在链里：007 清 → 008 补，净效果 = 每组恰好 3 行（测试断言）。
+  迁移 007 的 DELETE 保留在链里：007 清（trim(text)='' 且 done=0，不限 idx）→ 008 补齐 idx 0/1/2；历史 idx≥3 的非空行保留（组内可 >3 行），idx≥3 的空行删除后不恢复，净效果不是「每组恰好 3 行」。  <!-- [DefectFix-G6 docsync] -->
 - web：views/project.ts 删除 ghostRow 渲染（行全部来自真实 items，按 idx 排序，空洞跳过）；
   binding.ts 删除 addGhostPitem 与 pitem ghost 分支（清单 todo/list/reading/movie 的
   ghost 机制不动）；styles.css 删除 .pd-ghostrow / .pt-dot.ghost 三条专属样式。

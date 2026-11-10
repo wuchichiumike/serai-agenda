@@ -78,7 +78,7 @@ tailscale serve status        # 应显示 https://caelum.taila9ec07.ts.net → h
 
 逐项检查（九项），每项输出 `✓`（通过）、`✗`（失败）、`⚠`（警告）或 `─`（未启用/跳过），失败项附修复提示：  <!-- [SolAudit-A 2026-11-10] --> 依据：maintenance/doctor.ts MARK
 
-1. `.env` 存在且权限无组/其他位（mode&077==0；推荐 600，400/700 亦通过，通过时文案显示「权限 600」）；必填变量齐全（经 loadConfig 校验，不含 check-env 的坏行格式检查）；`git check-ignore .env` 确认它被忽略。  <!-- [SolAudit-A 2026-11-10] --> 依据：doctor.ts 第 1 项、cli.ts loadEnvForCli
+1. `.env` 存在且权限无组/其他位（mode&077==0；推荐 600，400/700 亦通过，通过时文案显示实际八进制与依据「权限 600/400/700（无组/其他位）」）；必填变量齐全（经 loadConfig 校验），且与 check-env 共用同一解析结果、含坏行格式检查（第 N 行不是 KEY=VALUE 时 ✗，只报行号不回显内容）；`git check-ignore .env` 确认它被忽略。  <!-- [SolAudit-A 2026-11-10] --> 依据：doctor.ts 第 1 项、cli.ts loadEnvForCli
 2. 数据目录可写；`PRAGMA integrity_check` 返回 ok；`schema_version` 是最新版本。
 3. `http://127.0.0.1:PORT/api/health` 返回 200。
 4. ACCESS_MODE 包含 cloudflare 时：`launchctl print gui/$UID/com.serai.agenda.tunnel` 输出含 `state = running`；`PUBLIC_ORIGINS` 里第一个非 `.ts.net` 的 HTTPS origin（本部署即 https://agenda.serainetwork.com）的 `/api/health` 返回 200，并且响应头带 `cf-ray`。  <!-- [SolAudit-A 2026-11-10] -->

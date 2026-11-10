@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/node_modules/**',
       'coverage/**',
       'prototype/**',
+      'design-lab/**',
       'docs/**',
     ],
   },

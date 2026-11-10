@@ -233,6 +233,7 @@ describe('agent 权限（docs/04 §2）', () => {
         'list_items',
         'movies',
         'months',
+        'project_groups',
         'project_items',
         'projects',
         'readings',
