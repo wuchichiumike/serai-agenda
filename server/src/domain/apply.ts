@@ -86,8 +86,15 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       return { changeId: '', scopes: [], summary: '', noop: true };
     }
 
+    // [P1-2] 有效变化键分别按写前/写后行计算 scope 并去重：
+    // todo 跨月移动同时通知源月与目标月（新增/删除一侧为 null 时自然单侧）
     const scopes = [
-      ...new Set(changed.flatMap((k) => scopesOfKey(k, after[k] ?? before[k] ?? null))),
+      ...new Set(
+        changed.flatMap((k) => [
+          ...scopesOfKey(k, before[k] ?? null),
+          ...scopesOfKey(k, after[k] ?? null),
+        ]),
+      ),
     ];
     const afterFp: Record<EntityKey, string> = {};
     for (const k of changed) afterFp[k] = fingerprint(after[k] ?? null);

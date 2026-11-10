@@ -98,9 +98,14 @@ export function undoChange(
 
     const newAfterFp: Record<EntityKey, string> = {};
     for (const k of allKeys) newAfterFp[k] = fingerprint(readRow(db, k));
+    // [P1-2] 撤销前行（newBefore = 被撤销 change 的写后态）与撤销后行双侧 scope，
+    // 跨月移动的源月/目标月都要通知；撤销 add（恢复=删行）时撤销前行仍带月份
     const scopes = [
       ...new Set(
-        allKeys.flatMap((k) => scopesOfKey(k, readRow(db, k) ?? before[k] ?? null)),
+        allKeys.flatMap((k) => [
+          ...scopesOfKey(k, newBefore[k] ?? null),
+          ...scopesOfKey(k, readRow(db, k) ?? before[k] ?? null),
+        ]),
       ),
     ];
 
