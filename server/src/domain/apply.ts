@@ -118,6 +118,10 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
         mergedBefore = {};
       }
       for (const k of changed) if (!(k in mergedBefore)) mergedBefore[k] = before[k] ?? null;
+      // [P1-3] 合并命中只确定一次最终 summary，UPDATE 与返回共用
+      const finalSummary = clampSummary(
+        meta.coalesceKey ? coalesceSummary(meta.coalesceKey, today) : summary,
+      );
       db.prepare(
         `UPDATE changes SET ops = ?, before = ?, after_fp = ?, updated_at = ?, summary = ? WHERE id = ?`,
       ).run(
@@ -125,12 +129,10 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
         JSON.stringify(mergedBefore),
         JSON.stringify({ ...JSON.parse(target.after_fp), ...afterFp }),
         now,
-        clampSummary(
-          meta.coalesceKey ? coalesceSummary(meta.coalesceKey, today) : summary,
-        ),
+        finalSummary,
         target.id,
       );
-      return { changeId: target.id, scopes, summary, noop: false };
+      return { changeId: target.id, scopes, summary: finalSummary, noop: false };
     }
 
     const changeId = randomUUID();
