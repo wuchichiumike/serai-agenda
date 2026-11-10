@@ -7,7 +7,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { MAX_OPS_PER_CHANGE, type ApplyOpsResponse } from '@serai-agenda/shared';
+import { MAX_OPS_PER_CHANGE, opsSchemaSnapshot, type ApplyOpsResponse, type OpsSchemaResponse } from '@serai-agenda/shared';
 import type { Source } from '../ctx.js';
 import { applyOps } from '../domain/apply.js';
 import { previewOps } from '../domain/preview.js';
@@ -48,5 +48,12 @@ export function registerOpsRoutes(app: FastifyInstance, ctx: AppCtx): void {
       coalesceKey: body.coalesceKey,
     });
     return r;
+  });
+
+  // [DefectFix-DG4] 运行时能力端点（sol-D D2 安装快照漂移）：
+  // 插件启动时拉取服务端 schema 快照（指纹 + 派生速查表）做版本自检与说明面同步。
+  // 只读；所有已登录角色（web cookie / dsh / agent bearer）可访问，未登录 401（requireAuth）。
+  app.get('/api/ops/schema', { preHandler: requireAuth(ctx) }, (): OpsSchemaResponse => {
+    return opsSchemaSnapshot();
   });
 }

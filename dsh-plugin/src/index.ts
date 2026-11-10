@@ -15,6 +15,7 @@ import { Config } from './config.js';
 import type { Config as ConfigType } from './config.js';
 import { AgendaClient } from './agenda-client.js';
 import { registerAgendaTools } from './tools.js';
+import { refreshSchemaSnapshot } from './schema-sync.js';
 import { AGENDA_PROMPT } from './prompt.js';
 import { registerPanelProxy } from './proxy.js';
 
@@ -24,6 +25,9 @@ export const inject = ['tools', 'systemPrompt'];
 export function apply(ctx: Context, config: ConfigType): void {
   const client = new AgendaClient(config);
   registerAgendaTools(ctx, client, config);
+  // [DefectFix-DG4] 启动拉取服务端 schema 快照（fire-and-forget，异常吞掉零劣化）：
+  // 成功则运行时速查表换服务端版；落后 warn 一次并在 agenda_apply 返回头提示重装。
+  void refreshSchemaSnapshot(client).catch(() => {});
   ctx.systemPrompt.section({
     name: 'serai-agenda:usage',
     order: config.promptOrder,
