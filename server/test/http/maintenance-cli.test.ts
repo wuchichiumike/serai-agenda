@@ -2,7 +2,7 @@
  * Phase 2 验收测试：maintenance（purge / scheduler）与 cli（check-env / backup / export）。
  */
 
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, chmodSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { makeCtx, T0 } from '../util.js';
 import { purgeOld } from '../../src/maintenance/purge.js';
 import { startScheduler } from '../../src/maintenance/scheduler.js';
-import { run as runCli } from '../../src/cli.js';
+import { run as runCli, runAsync as runCliAsync } from '../../src/cli.js';
 
 describe('purgeOld（docs/05 maintenance/purge.ts）', () => {
   it('清过期 sessions、24h 前 failures、30 天前软删项目、30 天前快照', () => {
@@ -182,4 +182,133 @@ describe('cli（docs/05 cli.ts）', () => {
     else process.env['ENV_FILE'] = saved;
     if (savedDir !== undefined) process.env['DATA_DIR'] = savedDir;
   });
+});
+
+describe('cli · G2（check-env/doctor 判定与文案一致）', () => {
+  /** 指定内容与权限的 .env fixture，返回文件路径（所在临时目录可当 DATA_DIR） */
+  function fixtureFile(content: string, mode: number): { dir: string; file: string } {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-g2-'));
+    const file = path.join(dir, '.env');
+    writeFileSync(file, content);
+    chmodSync(file, mode);
+    return { dir, file };
+  }
+
+  function capture(fn: () => number): { code: number; out: string; err: string } {
+    const chunks: string[] = [];
+    const errs: string[] = [];
+    const o = process.stdout.write.bind(process.stdout);
+    const e = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((s: string) => {
+      chunks.push(String(s));
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((s: string) => {
+      errs.push(String(s));
+      return true;
+    }) as typeof process.stderr.write;
+    let code = 0;
+    try {
+      code = fn();
+    } finally {
+      process.stdout.write = o;
+      process.stderr.write = e;
+    }
+    return { code, out: chunks.join(''), err: errs.join('') };
+  }
+
+  async function captureAsync(fn: () => Promise<number>): Promise<{ code: number; out: string; err: string }> {
+    const chunks: string[] = [];
+    const errs: string[] = [];
+    const o = process.stdout.write.bind(process.stdout);
+    const e = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((s: string) => {
+      chunks.push(String(s));
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((s: string) => {
+      errs.push(String(s));
+      return true;
+    }) as typeof process.stderr.write;
+    let code = 0;
+    try {
+      code = await fn();
+    } finally {
+      process.stdout.write = o;
+      process.stderr.write = e;
+    }
+    return { code, out: chunks.join(''), err: errs.join('') };
+  }
+
+  /** 强制 CLI 相关进程环境为受控值（进程 env 优先于 .env 文件），返回还原函数 */
+  function forceEnv(vars: Record<string, string>): () => void {
+    const keys = Object.keys(vars);
+    const saved = keys.map((k) => process.env[k]);
+    keys.forEach((k) => {
+      process.env[k] = vars[k];
+    });
+    return () => {
+      keys.forEach((k, i) => {
+        if (saved[i] === undefined) delete process.env[k];
+        else process.env[k] = saved[i];
+      });
+    };
+  }
+
+  it('check-env 权限口径与 doctor 一致：0400/0700 通过；0644 失败且文案含实际权限与 chmod 600', () => {
+    const strict = fixtureFile('USERNAME=testuser\nPASSWORD=testpassword123\n', 0o400);
+    let restore = forceEnv({ ENV_FILE: strict.file, DATA_DIR: strict.dir, PORT: '39999' });
+    const r1 = capture(() => runCli(['check-env']));
+    expect(r1.code).toBe(0);
+    restore();
+
+    const strict700 = fixtureFile('USERNAME=testuser\nPASSWORD=testpassword123\n', 0o700);
+    restore = forceEnv({ ENV_FILE: strict700.file, DATA_DIR: strict700.dir, PORT: '39999' });
+    expect(capture(() => runCli(['check-env'])).code).toBe(0);
+    restore();
+
+    const wide = fixtureFile('USERNAME=testuser\nPASSWORD=testpassword123\n', 0o644);
+    restore = forceEnv({ ENV_FILE: wide.file, DATA_DIR: wide.dir, PORT: '39999' });
+    const r3 = capture(() => runCli(['check-env']));
+    expect(r3.code).toBe(1);
+    expect(r3.err).toContain('644');
+    expect(r3.err).toContain('chmod 600');
+    expect(r3.err).not.toContain('testpassword123');
+    restore();
+  });
+
+  it('check-env 与 doctor 对同一坏行文件判定一致：都报 ✗ + 同一行号文案（e2e）', async () => {
+    const fx = fixtureFile(
+      [
+        'USERNAME=testuser',
+        'this is not valid',
+        'PASSWORD=testpassword123',
+        'ACCESS_MODE=tailscale',
+        'PUBLIC_ORIGINS=',
+        'LLM_BASE_URL=http://127.0.0.1:39998/v1',
+        'LLM_API_KEY=sk-e2e-fake',
+        'LLM_MODEL=m',
+      ].join('\n'),
+      0o600,
+    );
+    const restore = forceEnv({ ENV_FILE: fx.file, DATA_DIR: fx.dir, PORT: '39999' });
+    try {
+      const rc = capture(() => runCli(['check-env']));
+      expect(rc.code).toBe(1);
+      expect(rc.err).toContain('第 2 行不是 KEY=VALUE');
+
+      const rd = await captureAsync(() => runCliAsync(['doctor']));
+      expect(rd.code).toBe(1);
+      const all = rd.out + rd.err;
+      expect(all).toMatch(/^✗ 1 · .env/m);
+      expect(all).toContain('第 2 行不是 KEY=VALUE');
+      expect(all).toContain('必填齐全');
+      // 只报行号：不泄露值与原始行
+      expect(all).not.toContain('this is not valid');
+      expect(all).not.toContain('testpassword123');
+      expect(all).not.toContain('sk-e2e-fake');
+    } finally {
+      restore();
+    }
+  }, 30000);
 });

@@ -1,9 +1,13 @@
 /**
  * agenda doctor（docs/09 §5）。九项检查，每项输出 ✓/✗ + 修复提示。
  * 外部依赖（tunnel 运行态、公网 200、tailscale serve）未安装/未运行时
- * 输出 ✗ + 提示，不抛异常。输出绝不包含任何凭据值。
+ * 输出 ✗ + 提示，不抛异常。输出绝不包含任何凭据值，也不回显 .env 原始行，
+ * 坏行只报行号。
  *
  * 依赖全部注入（fetch/exec/now/输出），便于单测；cli 提供真实实现。
+ * 与 cli 共享的判定/文案 helper 在此导出（cli.ts import，避免循环依赖）：
+ *   - envPermCheck(mode)  ：.env 权限口径（mode & 0o077 === 0 通过）
+ *   - formatBadLines(...) ：.env 坏行行号文案（只报行号）
  */
 
 import { execFile } from 'node:child_process';
@@ -23,6 +27,8 @@ export type DoctorDeps = {
   repoRoot: string;
   migrationsDir: string;
   uid: number;
+  /** P2-1：cli 的 loadEnvForCli 解析出的 .env 语法坏行行号（缺省 []） */
+  envBadLines?: number[];
   now?: () => number;
   fetchFn?: typeof fetch;
   exec?: ExecFn;
@@ -42,6 +48,37 @@ export type DoctorReport = { exitCode: number; checks: CheckResult[] };
 const MARK: Record<CheckMark, string> = { ok: '✓', warn: '⚠', fail: '✗', skip: '─' };
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 const DAILY_RE = /^agenda-\d{8}-\d{6}-daily\.db$/;
+
+// ---------------------------------------------------------------------------
+// 与 cli 共享的判据/文案（P2-2）
+// ---------------------------------------------------------------------------
+
+export type EnvPermResult = { ok: boolean; octal: string; text: string; hint?: string };
+
+/**
+ * .env 权限判定（docs/09 §5.1）：`mode & 0o077 === 0` 通过（600 推荐，400/700 亦通过）。
+ * text 始终包含真实八进制权限，不做「一律显示 600」的失真美化。
+ */
+export function envPermCheck(mode: number): EnvPermResult {
+  const octal = (mode & 0o777).toString(8).padStart(3, '0');
+  if ((mode & 0o077) === 0) {
+    return { ok: true, octal, text: `权限 ${octal}（无组/其他位）` };
+  }
+  return {
+    ok: false,
+    octal,
+    text: `权限 ${octal} 过宽（组/其他位非 0）`,
+    hint: '对 .env 执行 chmod 600（组/其他用户不可读写）',
+  };
+}
+
+/** 坏行文案：只输出行号，绝不回显原始行内容。空数组返回 ''。 */
+export function formatBadLines(badLines: number[]): string {
+  if (badLines.length === 0) return '';
+  return `第 ${badLines.join(', ')} 行不是 KEY=VALUE`;
+}
+
+// ---------------------------------------------------------------------------
 
 export const defaultExec: ExecFn = (file, args) =>
   new Promise((resolve) => {
@@ -90,6 +127,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
   const fetchFn = deps.fetchFn ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
   const exec = deps.exec ?? defaultExec;
   const out = deps.out ?? ((s: string) => process.stdout.write(`${s}\n`));
+  const envBadLines = deps.envBadLines ?? [];
   const base = `http://127.0.0.1:${config.port}`;
   const checks: CheckResult[] = [];
   const add = (c: CheckResult): void => {
@@ -98,10 +136,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
     if (c.mark === 'fail' && c.hint) out(`    → 提示：${c.hint}`);
   };
 
-  // ---- 1. .env 存在、600、必填齐全、被 git 忽略 ----
+  // ---- 1. .env 存在、权限（无组/其他位）、必填齐全、格式正确、被 git 忽略 ----
   {
-    const parts: string[] = [];
-    let hint: string | undefined;
     if (!deps.envFile || !existsSync(deps.envFile)) {
       add({
         n: 1,
@@ -111,17 +147,37 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
         hint: '复制 .env.example 为 .env 并填写 USERNAME/PASSWORD（chmod 600）',
       });
     } else {
+      const parts: string[] = [];
       let bad = false;
-      const mode = statSync(deps.envFile).mode & 0o077;
-      if (mode !== 0) {
+      let hint: string | undefined;
+
+      // 权限：与 check-env 共用 envPermCheck 口径，文案带真实 octal
+      try {
+        const perm = envPermCheck(statSync(deps.envFile).mode);
+        parts.push(perm.text);
+        if (!perm.ok) {
+          bad = true;
+          hint = perm.hint ?? `chmod 600 ${deps.envFile}`;
+        }
+      } catch {
         bad = true;
+        parts.push('权限无法读取');
         hint = `chmod 600 ${deps.envFile}`;
-        parts.push(`权限过宽(${(mode & 0o777).toString(8)})`);
-      } else {
-        parts.push('权限 600');
       }
-      // 必填项由 cli 的 loadConfig（zod，等同 check-env）保证；失败时不会走到这里
+
+      // 必填项：由 cli 的 loadConfig（zod）先行校验，缺项时 cli 以「✗ 1 · .env」直接退出，
+      // 因此走到这里代表必填齐全——这是与文件语法相互独立的一种结果。
       parts.push('必填齐全');
+
+      // 文件语法：独立结果（来自 cli 的 loadEnvForCli；只报行号，绝不回显原始行）
+      if (envBadLines.length > 0) {
+        bad = true;
+        parts.push(`格式坏行(${formatBadLines(envBadLines)})`);
+        hint = hint ?? 'pnpm agenda check-env 查看坏行行号并修正 .env（只报行号，不回显内容）';
+      } else {
+        parts.push('格式正确');
+      }
+
       const gi = await exec('git', ['-C', deps.repoRoot, 'check-ignore', '-q', '.env']);
       if (gi.code === 0) {
         parts.push('git 已忽略');
@@ -134,6 +190,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
         parts.push('git check-ignore 不可用');
         hint = hint ?? 'git 未安装或仓库未初始化，无法确认 .env 被忽略';
       }
+
       add({
         n: 1,
         title: '.env',
@@ -143,7 +200,6 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
       });
     }
   }
-
   // ---- 2. 数据目录可写；integrity_check；schema 最新 ----
   {
     const dbFile = path.join(config.dataDir, 'agenda.db');

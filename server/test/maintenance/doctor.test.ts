@@ -63,6 +63,7 @@ function setup(over: {
   exec?: ExecImpl;
   fetchImpl?: FetchImpl;
   envMode?: number;
+  envBadLines?: number[];
   noEnvFile?: boolean;
   noDb?: boolean;
   noBackup?: boolean;
@@ -94,6 +95,7 @@ function setup(over: {
   const deps: Parameters<typeof runDoctor>[0] = {
     config,
     envFile: over.noEnvFile ? null : envFile,
+    envBadLines: over.envBadLines,
     repoRoot: dataDir,
     migrationsDir: MIGRATIONS,
     uid: 501,
@@ -291,5 +293,60 @@ describe('doctor · docs/09 §5 九项', () => {
     expect(byN(r, 8)?.mark).toBe('fail');
     expect(byN(r, 8)?.detail).toContain('跳过');
     expect(existsSync(s.dataDir)).toBe(true);
+  });
+});
+
+describe('doctor · G2（P2-1 坏行与 check-env 等价 / P2-2 权限文案与实况一致）', () => {
+  it('P2-1：必填齐全但有格式坏行 → 1 ✗，detail 同时给出两种结果，hint 指向 check-env', async () => {
+    const s = setup({ envBadLines: [2, 4] });
+    const r = await run(s);
+    const c1 = byN(r, 1);
+    expect(c1?.mark).toBe('fail');
+    expect(c1?.detail).toContain('必填齐全');
+    expect(c1?.detail).toContain('第 2, 4 行不是 KEY=VALUE');
+    expect(c1?.hint).toContain('check-env');
+    expect(r.exitCode).toBe(1);
+  });
+
+  it('P2-1：健康环境 → 1 ✓，语法结果（格式正确）与必填结果并列', async () => {
+    const s = setup();
+    const r = await run(s);
+    expect(byN(r, 1)?.mark).toBe('ok');
+    expect(byN(r, 1)?.detail).toContain('格式正确');
+  });
+
+  it('P2-1：诊断输出只报行号，绝不回显 .env 原始行内容', async () => {
+    const s = setup({ envBadLines: [2] });
+    const r = await run(s);
+    const all = s.lines.join('\n');
+    expect(all).toContain('第 2 行');
+    expect(all).not.toContain('testpassword123');
+    expect(byN(r, 1)?.mark).toBe('fail');
+  });
+
+  it('P2-2：0400/0600/0700 通过且文案显示实际权限，不再硬编码「权限 600」', async () => {
+    for (const [mode, octal] of [
+      [0o400, '400'],
+      [0o600, '600'],
+      [0o700, '700'],
+    ] as const) {
+      const s = setup({ envMode: mode });
+      const r = await run(s);
+      const c1 = byN(r, 1);
+      expect(c1?.mark, `mode ${octal}`).toBe('ok');
+      expect(c1?.detail, `mode ${octal}`).toContain(`权限 ${octal}`);
+      expect(c1?.detail, `mode ${octal}`).toContain('无组/其他位');
+      if (octal !== '600') {
+        expect(c1?.detail, `mode ${octal} 不应显示 600`).not.toContain('权限 600');
+      }
+    }
+  });
+
+  it('P2-2：0644 失败文案含实际八进制权限与 chmod 600 提示', async () => {
+    const s = setup({ envMode: 0o644 });
+    const r = await run(s);
+    expect(byN(r, 1)?.mark).toBe('fail');
+    expect(byN(r, 1)?.detail).toContain('权限 644 过宽');
+    expect(byN(r, 1)?.hint).toContain('chmod 600');
   });
 });
