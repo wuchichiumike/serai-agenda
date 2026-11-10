@@ -110,7 +110,9 @@ describe('registerAgendaTools', () => {
     expect(text).toContain('撤销');
   });
 
-  it('agenda_apply：confirmWrites=true 时强制 dry_run 并提示模型走确认流程', async () => {
+  // D8 回归：confirmWrites 下执行逻辑永远 dryRun=true，提示文案必须与该逻辑一致，
+  // 不得再引导「用户同意后用 dry_run=false 重新调用」（同一配置下重试仍只会预览）。
+  it('agenda_apply：confirmWrites=true 强制预览，文案指向关闭 confirmWrites 而非无效的 dry_run=false', async () => {
     const h = harness({ confirmWrites: true }, () => ({
       status: 200,
       body: { changeId: null, noop: false, scopes: [], summary: '', created: {}, preview: [{ kind: 'add', label: '11/09 周一 09:00', after: '晨跑' }] },
@@ -119,7 +121,46 @@ describe('registerAgendaTools', () => {
     const post = h.calls.find((c) => c.url.endsWith('/api/ops'));
     expect(JSON.parse(post!.body!).dryRun).toBe(true);
     expect(text).toContain('dry run');
+    expect(text).toContain('关闭 confirmWrites');
+    expect(text).not.toMatch(/dry_run\s*=\s*false/);
+    expect(text).not.toContain('用户同意后用 dry_run=false 重新调用');
+  });
+
+  it('agenda_apply：confirmWrites=true 时显式 dry_run=false 也强制预览，文案同样不引导 dry_run=false', async () => {
+    const h = harness({ confirmWrites: true }, () => ({
+      status: 200,
+      body: { changeId: null, noop: false, scopes: [], summary: '', created: {}, preview: [] },
+    }));
+    const text = await h.run('agenda_apply', { ops: [{ op: 'slot.clear', date: '2026-11-09', hour: 9 }], dry_run: false });
+    const post = h.calls.find((c) => c.url.endsWith('/api/ops'));
+    expect(JSON.parse(post!.body!).dryRun).toBe(true);
+    expect(text).not.toMatch(/dry_run\s*=\s*false/);
+    expect(text).toContain('关闭 confirmWrites');
+  });
+
+  it('agenda_apply：confirmWrites=true 时 dry_run 参数取值不改变强制预览文案', async () => {
+    const body = { changeId: null, noop: false, scopes: [], summary: '', created: {}, preview: [] };
+    const h1 = harness({ confirmWrites: true }, () => ({ status: 200, body }));
+    const h2 = harness({ confirmWrites: true }, () => ({ status: 200, body }));
+    const ops = [{ op: 'slot.clear', date: '2026-11-09', hour: 9 }];
+    const tFalse = await h1.run('agenda_apply', { ops, dry_run: false });
+    const tTrue = await h2.run('agenda_apply', { ops, dry_run: true });
+    for (const t of [tFalse, tTrue]) {
+      expect(t).toContain('关闭 confirmWrites');
+      expect(t).not.toMatch(/dry_run\s*=\s*false/);
+    }
+    expect(JSON.parse(h1.calls.find((c) => c.url.endsWith('/api/ops'))!.body!).dryRun).toBe(true);
+    expect(JSON.parse(h2.calls.find((c) => c.url.endsWith('/api/ops'))!.body!).dryRun).toBe(true);
+  });
+
+  it('agenda_apply：非 confirmWrites 的 dry_run=true 预览仍提示用 dry_run=false 正式写入', async () => {
+    const h = harness({}, () => ({
+      status: 200,
+      body: { changeId: null, noop: false, scopes: [], summary: '', created: {}, preview: [] },
+    }));
+    const text = await h.run('agenda_apply', { ops: [{ op: 'slot.clear', date: '2026-11-09', hour: 9 }], dry_run: true });
     expect(text).toContain('dry_run=false');
+    expect(text).not.toContain('关闭 confirmWrites');
   });
 
   it('agenda_undo：UndoConflict 时列出冲突键并提示 force', async () => {
