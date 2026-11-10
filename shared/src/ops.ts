@@ -66,7 +66,7 @@ const emptyPatchMsg = { message: 'empty patch' } as const;
 
 // —— 日计划 ——
 
-export const SlotSetSchema = z.object({
+export const SlotSetSchema = z.strictObject({
   op: z.literal('slot.set'),
   date: DateStr,
   hour: Hour,
@@ -74,13 +74,13 @@ export const SlotSetSchema = z.object({
   text: ShortText,
 });
 
-export const SlotClearSchema = z.object({
+export const SlotClearSchema = z.strictObject({
   op: z.literal('slot.clear'),
   date: DateStr,
   hour: Hour,
 });
 
-export const SlotMoveSchema = z.object({
+export const SlotMoveSchema = z.strictObject({
   op: z.literal('slot.move'),
   date: DateStr,
   hour: Hour,
@@ -91,7 +91,7 @@ export const SlotMoveSchema = z.object({
 });
 
 export const DayPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('day.patch'),
     date: DateStr,
     grid: LongText.optional(),
@@ -104,7 +104,7 @@ export const DayPatchSchema = z
 // —— 月计划 ——
 
 export const MonthPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('month.patch'),
     month: MonthStr,
     rate: Rate.optional(),
@@ -115,7 +115,7 @@ export const MonthPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'month']), emptyPatchMsg);
 
-export const TodoAddSchema = z.object({
+export const TodoAddSchema = z.strictObject({
   op: z.literal('todo.add'),
   id: OptUuid,
   month: MonthStr,
@@ -125,7 +125,7 @@ export const TodoAddSchema = z.object({
 });
 
 export const TodoPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('todo.patch'),
     id: Uuid,
     text: ShortText.optional(),
@@ -134,12 +134,12 @@ export const TodoPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
 
-export const TodoDeleteSchema = z.object({
+export const TodoDeleteSchema = z.strictObject({
   op: z.literal('todo.delete'),
   id: Uuid,
 });
 
-export const TodoMoveSchema = z.object({
+export const TodoMoveSchema = z.strictObject({
   op: z.literal('todo.move'),
   id: Uuid,
   /** 移到某条之后；null = 移到最前 */
@@ -147,7 +147,7 @@ export const TodoMoveSchema = z.object({
 });
 
 export const HabitPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('habit.patch'),
     month: MonthStr,
     idx: z.union([z.literal(0), z.literal(1)]),
@@ -155,7 +155,7 @@ export const HabitPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'month', 'idx']), emptyPatchMsg);
 
-export const HabitCheckSchema = z.object({
+export const HabitCheckSchema = z.strictObject({
   op: z.literal('habit.check'),
   month: MonthStr,
   idx: z.union([z.literal(0), z.literal(1)]),
@@ -167,7 +167,7 @@ export const HabitCheckSchema = z.object({
 // —— 年度 ——
 
 export const YearPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('year.patch'),
     year: YearNum,
     planRate: Rate.optional(),
@@ -178,7 +178,7 @@ export const YearPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'year']), emptyPatchMsg);
 
-export const ListAddSchema = z.object({
+export const ListAddSchema = z.strictObject({
   op: z.literal('list.add'),
   id: OptUuid,
   year: YearNum,
@@ -190,7 +190,7 @@ export const ListAddSchema = z.object({
 });
 
 export const ListPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('list.patch'),
     id: Uuid,
     text: ShortText.optional(),
@@ -199,18 +199,18 @@ export const ListPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
 
-export const ListDeleteSchema = z.object({
+export const ListDeleteSchema = z.strictObject({
   op: z.literal('list.delete'),
   id: Uuid,
 });
 
-export const ListMoveSchema = z.object({
+export const ListMoveSchema = z.strictObject({
   op: z.literal('list.move'),
   id: Uuid,
   after: z.union([Uuid, z.null()]),
 });
 
-export const ReadingAddSchema = z.object({
+export const ReadingAddSchema = z.strictObject({
   op: z.literal('reading.add'),
   id: OptUuid,
   year: YearNum,
@@ -222,7 +222,7 @@ export const ReadingAddSchema = z.object({
 });
 
 export const ReadingPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('reading.patch'),
     id: Uuid,
     title: ShortText.optional(),
@@ -232,12 +232,12 @@ export const ReadingPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
 
-export const ReadingDeleteSchema = z.object({
+export const ReadingDeleteSchema = z.strictObject({
   op: z.literal('reading.delete'),
   id: Uuid,
 });
 
-export const MovieAddSchema = z.object({
+export const MovieAddSchema = z.strictObject({
   op: z.literal('movie.add'),
   id: OptUuid,
   year: YearNum,
@@ -249,7 +249,7 @@ export const MovieAddSchema = z.object({
 });
 
 export const MoviePatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('movie.patch'),
     id: Uuid,
     title: ShortText.optional(),
@@ -259,14 +259,14 @@ export const MoviePatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
 
-export const MovieDeleteSchema = z.object({
+export const MovieDeleteSchema = z.strictObject({
   op: z.literal('movie.delete'),
   id: Uuid,
 });
 
 // —— 项目 ——
 
-export const ProjectCreateSchema = z.object({
+export const ProjectCreateSchema = z.strictObject({
   op: z.literal('project.create'),
   id: OptUuid,
   title: ShortText.optional(),
@@ -275,7 +275,7 @@ export const ProjectCreateSchema = z.object({
 });
 
 export const ProjectPatchSchema = z
-  .object({
+  .strictObject({
     op: z.literal('project.patch'),
     id: Uuid,
     title: ShortText.optional(),
@@ -288,19 +288,19 @@ export const ProjectPatchSchema = z
   })
   .refine(nonEmptyPatch(['op', 'id']), emptyPatchMsg);
 
-export const ProjectDeleteSchema = z.object({
+export const ProjectDeleteSchema = z.strictObject({
   op: z.literal('project.delete'),
   id: Uuid,
 });
 
 /** [Project-redesign p2] 归档 = 软删；恢复 = 清 deleted_at（docs/PROJECT-REDESIGN §工程边界） */
-export const ProjectUnarchiveSchema = z.object({
+export const ProjectUnarchiveSchema = z.strictObject({
   op: z.literal('project.unarchive'),
   id: Uuid,
 });
 
 export const ProjectItemSchema = z
-  .object({
+  .strictObject({
     op: z.literal('project.item'),
     projectId: Uuid,
     /** [Project-v2] 组模型放开：grp/idx 不再限 3×5，行必须已存在（item.add 建行） */
@@ -312,19 +312,19 @@ export const ProjectItemSchema = z
   .refine(nonEmptyPatch(['op', 'projectId', 'grp', 'idx']), emptyPatchMsg);
 
 /** [Project-v2 p1] 真删除：物理删项目行（FK 级联删条目与组），快照可整案撤销 */
-export const ProjectHardDeleteSchema = z.object({
+export const ProjectHardDeleteSchema = z.strictObject({
   op: z.literal('project.hardDelete'),
   id: Uuid,
 });
 
 /** [Project-v2 p1] 新组：grp = max+1，只插组行（条目走 project.item.add） */
-export const ProjectGroupAddSchema = z.object({
+export const ProjectGroupAddSchema = z.strictObject({
   op: z.literal('project.group.add'),
   projectId: Uuid,
 });
 
 /** [Project-v2 p1] 组小标题（LEN_SHORT）；组行不存在：NotFound */
-export const ProjectGroupSchema = z.object({
+export const ProjectGroupSchema = z.strictObject({
   op: z.literal('project.group'),
   projectId: Uuid,
   grp: z.int().min(0),
@@ -332,7 +332,7 @@ export const ProjectGroupSchema = z.object({
 });
 
 /** [Project-v2 p1] 组内追加条目：idx = max+1（允许空洞后接最大值） */
-export const ProjectItemAddSchema = z.object({
+export const ProjectItemAddSchema = z.strictObject({
   op: z.literal('project.item.add'),
   projectId: Uuid,
   grp: z.int().min(0),
@@ -341,7 +341,7 @@ export const ProjectItemAddSchema = z.object({
 });
 
 /** [Project-v2 p1] 删条目行：不重排，允许 idx 空洞（UI 按 idx 升序渲染） */
-export const ProjectItemRemoveSchema = z.object({
+export const ProjectItemRemoveSchema = z.strictObject({
   op: z.literal('project.item.remove'),
   projectId: Uuid,
   grp: z.int().min(0),

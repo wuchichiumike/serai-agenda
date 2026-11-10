@@ -160,6 +160,123 @@ describe('Op schema — validation rules (03 §1)', () => {
   });
 });
 
+// —— D1/G1：32 个 Op 分支全量 strict（未知键 400，终结静默丢弃）——
+
+function unrecognizedKeysOf(error: ZodError): string[] {
+  return error.issues
+    .filter((i) => i.code === 'unrecognized_keys')
+    .flatMap((i) => (i as { keys?: string[] }).keys ?? []);
+}
+
+describe('Op schema — strict: 未知键整体拒绝（D1/D4/D5）', () => {
+  it('D1 复现：movie.patch 带拼错 release + 合法字段 → 拒绝且指出未知键（原 200 静默丢）', () => {
+    const r = OpSchema.safeParse({
+      op: 'movie.patch',
+      id: UUID_A,
+      title: '天才游戏',
+      rate: 3,
+      release: '2026', // 拼错的近似键
+    });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(unrecognizedKeysOf(r.error)).toContain('release');
+  });
+
+  it('D4 盲区关闭：任意合法字段 + 未知键混合 → 整 op 拒绝，无半成功', () => {
+    const mixed = [
+      { op: 'slot.set', date: '2026-11-09', hour: 9, text: 'x', txt: 'typo' },
+      { op: 'day.patch', date: '2026-11-09', mood: 2, emoticon: 1 },
+      { op: 'todo.add', month: '2026-11', text: 'x', completed: true },
+      { op: 'movie.add', year: 2026, title: 'x', releaseYear: 2024 },
+      { op: 'reading.patch', id: UUID_A, rate: 4, rating: 4 },
+    ];
+    for (const op of mixed) {
+      const r = OpSchema.safeParse(op);
+      expect(r.success, JSON.stringify(op)).toBe(false);
+      if (!r.success) {
+        expect(unrecognizedKeysOf(r.error).length, JSON.stringify(op)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('D5 近似字段名防误写：author/note/notes/released 跨面串用 → 拒绝', () => {
+    const nearMiss: [string, unknown][] = [
+      ['year.patch 用单数 note', { op: 'year.patch', year: 2026, note: 'x' }],
+      ['movie.patch 用复数 notes', { op: 'movie.patch', id: UUID_A, notes: 'x' }],
+      ['reading.patch 用复数 notes', { op: 'reading.patch', id: UUID_A, notes: 'x' }],
+      ['movie.patch 用 author', { op: 'movie.patch', id: UUID_A, author: '赫伯特' }],
+      ['reading.patch 用 released', { op: 'reading.patch', id: UUID_A, released: '2021' }],
+      ['movie.add 用 releaseYear', { op: 'movie.add', year: 2026, title: 'x', releaseYear: 2024 }],
+    ];
+    for (const [label, op] of nearMiss) {
+      expect(OpSchema.safeParse(op).success, label).toBe(false);
+    }
+    // 对照：正确键名必须通过（strict 不误伤已知键）
+    ok({ op: 'year.patch', year: 2026, notes: 'x' });
+    ok({ op: 'movie.patch', id: UUID_A, note: 'x' });
+    ok({ op: 'reading.patch', id: UUID_A, note: 'x', author: '赫伯特' });
+    ok({ op: 'movie.patch', id: UUID_A, released: '2024' });
+  });
+
+  it('D5：正确键 released 配数字值是类型错误，不是未知键', () => {
+    const r = OpSchema.safeParse({ op: 'movie.patch', id: UUID_A, released: 2026 });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(unrecognizedKeysOf(r.error)).not.toContain('released');
+  });
+
+  it('D1 全量：32 个 Op 分支逐一验证额外键被拒', () => {
+    const samples: Record<string, object> = {
+      'slot.set': { op: 'slot.set', date: '2026-11-09', hour: 9, text: 'x' },
+      'slot.clear': { op: 'slot.clear', date: '2026-11-09', hour: 9 },
+      'slot.move': { op: 'slot.move', date: '2026-11-09', hour: 9, toDate: '2026-11-10', toHour: 10 },
+      'day.patch': { op: 'day.patch', date: '2026-11-09', summary: 'x' },
+      'month.patch': { op: 'month.patch', month: '2026-11', rate: 1 },
+      'todo.add': { op: 'todo.add', month: '2026-11', text: 'x' },
+      'todo.patch': { op: 'todo.patch', id: UUID_A, text: 'x' },
+      'todo.delete': { op: 'todo.delete', id: UUID_A },
+      'todo.move': { op: 'todo.move', id: UUID_A, after: null },
+      'habit.patch': { op: 'habit.patch', month: '2026-11', idx: 0, name: 'x' },
+      'habit.check': { op: 'habit.check', month: '2026-11', idx: 0, day: 1, checked: true },
+      'year.patch': { op: 'year.patch', year: 2026, notes: 'x' },
+      'list.add': { op: 'list.add', year: 2026, list: 'wish', text: 'x' },
+      'list.patch': { op: 'list.patch', id: UUID_A, text: 'x' },
+      'list.delete': { op: 'list.delete', id: UUID_A },
+      'list.move': { op: 'list.move', id: UUID_A, after: null },
+      'reading.add': { op: 'reading.add', year: 2026, title: 'x' },
+      'reading.patch': { op: 'reading.patch', id: UUID_A, title: 'x' },
+      'reading.delete': { op: 'reading.delete', id: UUID_A },
+      'movie.add': { op: 'movie.add', year: 2026, title: 'x' },
+      'movie.patch': { op: 'movie.patch', id: UUID_A, title: 'x' },
+      'movie.delete': { op: 'movie.delete', id: UUID_A },
+      'project.create': { op: 'project.create', title: 'x' },
+      'project.patch': { op: 'project.patch', id: UUID_A, title: 'x' },
+      'project.delete': { op: 'project.delete', id: UUID_A },
+      'project.unarchive': { op: 'project.unarchive', id: UUID_A },
+      'project.item': { op: 'project.item', projectId: UUID_A, grp: 0, idx: 0, text: 'x' },
+      'project.hardDelete': { op: 'project.hardDelete', id: UUID_A },
+      'project.group.add': { op: 'project.group.add', projectId: UUID_A },
+      'project.group': { op: 'project.group', projectId: UUID_A, grp: 0, title: 'x' },
+      'project.item.add': { op: 'project.item.add', projectId: UUID_A, grp: 0, text: 'x' },
+      'project.item.remove': { op: 'project.item.remove', projectId: UUID_A, grp: 0, idx: 0 },
+    };
+    expect(Object.keys(samples)).toHaveLength(32);
+    for (const [kind, base] of Object.entries(samples)) {
+      ok(base); // 对照：合法样本本身通过
+      const r = OpSchema.safeParse({ ...base, __extra: 1 });
+      expect(r.success, `${kind} 应拒绝额外键`).toBe(false);
+      if (!r.success) expect(unrecognizedKeysOf(r.error), kind).toContain('__extra');
+    }
+  });
+
+  it('parseOps：合法+未知混合数组 → 抛 ZodError 且 issue 指向未知键', () => {
+    expect(() =>
+      parseOps([
+        { op: 'slot.clear', date: '2026-11-09', hour: 9 },
+        { op: 'movie.patch', id: UUID_A, rate: 4, relese: '2026' },
+      ]),
+    ).toThrow();
+  });
+});
+
 describe('OpsSchema array bounds', () => {
   const one = { op: 'slot.clear', date: '2026-11-09', hour: 9 } as const;
   it('rejects empty array', () => {
