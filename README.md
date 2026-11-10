@@ -95,7 +95,7 @@ dsh 插件（`dsh-plugin/`）安装与用法见 [docs/08-dsh-plugin.md](docs/08-
 
 前端全部界面文案集中在 `web/src/i18n/`，现有 **7 种语言**：简体中文（zh，源语言）、繁體中文（zhtw）、日本語（ja）、한국어（ko）、English（en）、Español（es）、Français（fr）。
 
-- `zh.ts` — 源语言目录（唯一真源，253 key），扁平点号 key（`nav/day/month/project/yearly/cards/review/calendar/activity/chat/login/settings/common/toast/picker…`），值支持 `{n}` 插值。
+- `zh.ts` — 源语言目录（唯一真源，297 key [SolAudit-C 2026-11-10 实测：七目录各 297 对齐；原文 253 为 95d0ab1 时点旧值]），扁平点号 key（`nav/day/month/project/yearly/cards/review/calendar/activity/chat/login/settings/common/toast/picker…`），值支持 `{n}` 插值。
 - `zhtw.ts` / `ja.ts` / `ko.ts` / `en.ts` / `es.ts` / `fr.ts` — 各语言目录，`Catalog<typeof zh>` 类型强制 key 与 zh 完全对齐（漏译编译不过，parity 测试兜底：遍历全部 7 目录，key 集合与 zh 全等、值非空）。
 - `index.ts` — 运行时：`t(key, params?)`、`getLang()/setLang()`（localStorage `sa.lang`，默认 `zh`）、`onLangChange()`、`LANGS` 注册表（设置页语言组按此顺序渲染：zh、zh-TW、ja、ko、en、es、fr，label 为语言自称）、日期本地化辅助（`WEEKDAYS`/`MONTHS` 周日起始 7 项 + 12 月名 ×7 语言、`fmtDateLabel` 按语言习惯排版：zh `11月10日 周二（明天）`、zhtw `11月10日 週二（明天）`、ja `11/10 火（明日）`、ko `11/10 화 (내일)`、en `11/10 Tue (tomorrow)`、es/fr 日用月前 `10/11 mar (mañana)`）。
 

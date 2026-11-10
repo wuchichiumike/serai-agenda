@@ -36,17 +36,26 @@ type Op =
       rate?: number; note?: string; after?: string | null }
   | { op: 'reading.patch';  id: string; title?: string; author?: string; rate?: number; note?: string }
   | { op: 'reading.delete'; id: string }
-  | { op: 'movie.add';    id?: string; year: number; title?: string; rate?: number; after?: string | null }
-  | { op: 'movie.patch';  id: string; title?: string; rate?: number }
+  | { op: 'movie.add';    id?: string; year: number; title?: string; released?: string;
+      rate?: number; note?: string; after?: string | null }                   // released/note：迁移 005（dbe0185/7863ea5）
+  | { op: 'movie.patch';  id: string; title?: string; released?: string; rate?: number; note?: string }
   | { op: 'movie.delete'; id: string }
   // —— 项目 ——
   | { op: 'project.create'; id?: string; title?: string; priority?: 'A' | 'B' | 'C'; date?: string | null }
   | { op: 'project.patch';  id: string; title?: string; priority?: 'A' | 'B' | 'C';
       date?: string | null; mood?: number | null; goals?: string; summary?: string; weekMask?: number }
-  | { op: 'project.delete'; id: string }                                     // 软删除
-  | { op: 'project.item';   projectId: string; grp: 0 | 1 | 2; idx: 0 | 1 | 2 | 3 | 4;
+  | { op: 'project.delete'; id: string }                                     // 软删除（归档）
+  | { op: 'project.unarchive'; id: string }                                  // 归档恢复（c4fb8fe）
+  | { op: 'project.item';   projectId: string; grp: number; idx: number;    // [v2] grp/idx 放开 3×5，仅非负；行必须已存在
       text?: string; done?: boolean }
+  | { op: 'project.hardDelete'; id: string }                                 // [v2] 物理删（FK 级联条目/组，快照可撤销）
+  | { op: 'project.group.add'; projectId: string }                           // [v2] 新组 grp=max+1
+  | { op: 'project.group'; projectId: string; grp: number; title: string }   // [v2] 组小标题
+  | { op: 'project.item.add'; projectId: string; grp: number; text?: string; done?: boolean }  // [v2] 组内追加 idx=max+1
+  | { op: 'project.item.remove'; projectId: string; grp: number; idx: number }                 // [v2] 删行不重排，允许空洞
 ```
+
+[SolAudit-C 2026-11-10：上表现势共 **32 种 Op**（以 `shared/src/ops.ts` OpSchema 为准）。原表 26 种：项目改版二期（0e5d59d，PROJECT-REDESIGN §二期增补）新增 5 种（hardDelete / group.add / group / item.add / item.remove）+ p2 归档新增 1 种（unarchive，c4fb8fe），movie 两行补 released/note（005），project.item 的 grp/idx 由 `0|1|2 / 0..4` 放开为非负整数。]
 
 zod 层面的约束：
 
@@ -72,10 +81,14 @@ zod 层面的约束：
 | `habit.check` | `habits:m/i` | upsert；`day` 必须 ∈ [1, 当月天数]；从 `checked` 集合里加入或移除这一天 |
 | `year.patch` | `years:y` | upsert |
 | `list.*` / `reading.*` / `movie.*` | 对应实体 | 和 todo 相同 |
-| `project.create` | `projects:id` 加 15 个 `project_items:id/g/i` | 插入项目行和 15 个空的条目行。`position` 取 max+1 |
+| `project.create` | `projects:id` + 3 个 `project_groups:id/g` + 9 个 `project_items:id/g/i` | 插入项目行 + 3 组 + 每组 3 条空条目（[Project-v4] 6a1e630 恢复实项基线；原 15 个空条目 3×5 已随 v2 组模型放开废止）。`position` 取 max+1 |
 | `project.patch` | `projects:id` | 项目已软删除：`NotFound` |
-| `project.delete` | `projects:id` | 设置 `deleted_at = now`。条目行不动 |
-| `project.item` | `project_items:id/g/i` | 更新文本或完成状态。项目不存在或已删除：`NotFound` |
+| `project.delete` | `projects:id` | 设置 `deleted_at = now`（归档）。条目行不动 |
+| `project.unarchive` | `projects:id` | 清 `deleted_at` 恢复（c4fb8fe） |
+| `project.item` | `project_items:id/g/i` | 更新**已存在**行的文本/完成状态。行不存在：`NotFound`（建行走 item.add）。[v2] grp/idx 不限 3×5 |
+| `project.hardDelete` | `projects:id` + 全部条目行 + 全部组行 | [v2] `DELETE FROM projects`，FK 级联删子表；快照整案可撤销（0e5d59d） |
+| `project.group.add` / `project.group` | `project_groups:id/g` | [v2] 新组 grp=max+1 / 组小标题；组行不存在：`NotFound` |
+| `project.item.add` / `project.item.remove` | `project_items:id/g/新idx` 等 | [v2] 组内追加 idx=max+1 / 删行不重排（允许 idx 空洞，UI 升序跳过） |
 
 ## 3. `applyOps` 的流程
 

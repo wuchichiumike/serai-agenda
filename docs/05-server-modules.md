@@ -13,7 +13,7 @@ server/src/
 ├─ routes/{auth.ts, read.ts, ops.ts, changes.ts, agent.ts, events.ts, export.ts, static.ts}
 ├─ domain/{rows.ts, apply.ts, ops/*.ts, position.ts, summarize.ts, preview.ts, undo.ts, coalesce.ts}
 ├─ query/{day.ts, month.ts, year.ts, project.ts, calendar.ts, search.ts, stats.ts}
-├─ agent/{llm.ts, tools.ts, prompt.ts, runner.ts, proposals.ts, rules.ts}
+├─ agent/{llm.ts, tools.ts, prompt.ts, runner.ts, proposals.ts, rules.ts, persona.ts}   # persona.ts：16a2d32 新增（[SolAudit-C]）
 ├─ events/bus.ts
 ├─ maintenance/{backup.ts, purge.ts, scheduler.ts}
 └─ cli.ts
@@ -186,7 +186,7 @@ interface SseStream { send(event: string, data: unknown): void; comment(text: st
 | `read.ts` | `getDay` → query.day.getDayView；`getDays` → getDayBriefs；`getMonth` → getMonthView；`getYear` → getYearView；`getProjects`；`getProject`；`getCalendarMarks`；`getSearch` |
 | `ops.ts` | `postOps` → 根据 `req.auth` 算出 source；`dryRun` 时调用 `previewOps`，否则调用 `applyOps` |
 | `changes.ts` | `getChanges` → listChanges；`getChange`；`postUndo` → undoChange |
-| `agent.ts` | `getStatus`；`getConversations`；`postConversation`；`getConversation`；`postMessage` → openSse + runner.runTurn；`postApply` → proposals.applyProposal；`postDiscard` |
+| `agent.ts` | `getStatus`（响应含 persona `name`，16a2d32）；`getConversations`（排除归档，d213d94）；`postConversation`；`getConversation`（带 `archived`）；`postArchive`（幂等 204，迁移 004）；`postMessage` → openSse + runner.runTurn；`postApply` → proposals.applyProposal；`postDiscard` [SolAudit-C] |
 | `events.ts` | `getEvents` → openSse + bus.subscribe |
 | `export.ts` | `getExport` → exportAll(db) |
 | `static.ts` | `@fastify/static`，root 为 `web/dist`，按 04 §4 设置缓存头 |

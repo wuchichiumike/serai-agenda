@@ -41,12 +41,12 @@ SerAI Agenda 是一个单用户的电子手账和日程网站，版式来自纸�
 | D1 | 后端用 **Node 25 + TypeScript + Fastify 5**，monorepo 用 pnpm workspace | 本机已有 node v25.8.1 和 pnpm；dsh 插件生态也是 TS |
 | D2 | 存储用 **SQLite 单文件**，通过 Node 内置的 `node:sqlite`（`DatabaseSync`）访问，开启 WAL | 单用户、单机，零运维；不需要编译原生模块；已验证本机 SQLite 是 3.54.1 |
 | D3 | 数据库放在 `~/Library/Application Support/SerAI Agenda/agenda.db`，不放进仓库，也不放 Downloads | 避免被 iCloud 或 Downloads 清理误伤；和代码分离 |
-| D4 | 结构化表 + 统一写入协议 `Op`。所有写入（网页编辑、网站 agent、dsh 插件）都走 `applyOps()` | 只有一条写入路径，校验、日志、撤销和推送只需实现一次 |
+| D4 | 结构化表 + 统一写入协议 `Op`。**业务数据**的所有写入（网页编辑、网站 agent、dsh 插件）都走 `applyOps()`。[SolAudit-C 2026-11-10：16a2d32 起 `agent_persona`（agent 名字/偏好备忘）由 `setPersona` 直接写库，属 agent 自身设置而非业务数据，不在 Op 协议与撤销快照范围内——边界按代码现势补记] | 只有一条写入路径，校验、日志、撤销和推送只需实现一次 |
 | D5 | 每次写入记一条 **change**，保存受影响行的「写前快照」。撤销就是把快照还原回去 | 比给每种 Op 手写逆操作简单可靠；所有来源都能撤销 |
 | D6 | 服务**只监听 `127.0.0.1:8080`**。公网经 cloudflared，tailnet 经 `tailscale serve`。两条入口都反代到同一个端口 | 端口不对外暴露；8080 已在现有 tunnel 的 ingress 里配好 |
 | D7 | **一个账号，两种会话**：人用浏览器 cookie 会话，AI 用 Bearer token（带 `client` 标签，如 `dsh`）。changes 按会话的 source 区分来源。可选的独立 agent 账号（`AGENT_USERNAME` / `AGENT_PASSWORD`）保留为扩展，默认不配 | 用户已决定 AI 和人共用 `.env` 里的同一组凭据；审计靠 source 区分 |
 | D8 | 凭据唯一来源是**项目根目录 `.env`**（权限 600，已被 gitignore），里面是明文 `USERNAME` / `PASSWORD`。服务端启动时读取明文，用 scrypt 哈希后存入 `users` 表；内存和日志里都不保留明文。之后的登录校验只比对哈希 | 用户选择明文 env，方便 AI 直接读取；数据库被拷走也不会泄露密码 |
-| D9 | 网站内置 agent **只能提案**，写入需要用户点「应用」 | 和 prototype 一致 |
+| D9 | 网站内置 agent 对**业务数据**只能提案，写入需要用户点「应用」。[SolAudit-C 2026-11-10：`update_persona`（名字/偏好备忘）直接生效不走提案，为经代码注释声明、现势已上线的例外；见 07 §2] | 和 prototype 一致 |
 | D10 | dsh 插件**直接写入**（对话本身就是确认），返回 `changeId`，可以在网站「最近修改」里或用 `agenda_undo` 撤销 | dsh 是通用 agent 环境，再加一层提案确认会打断对话 |
 | D11 | 前端用 **Vite + 原生 TypeScript**，不引入 UI 框架。把 prototype 的 `views.*` 模板函数原样迁过来 | prototype 已定稿，原生实现移植成本最低 |
 | D12 | 前端用 hash 路由（`#/day/2026-11-09`），所有资源和 API 用相对路径 | 同一份构建可以挂在根路径，也可以挂在 dsh 的代理子路径下 |
@@ -72,5 +72,11 @@ SerAI Agenda 是一个单用户的电子手账和日程网站，版式来自纸�
 
 1. ~~AI 用独立账号还是 owner 账号？~~ **已确认**：共用 `.env` 里的 `USERNAME` / `PASSWORD`（D7）。
 2. ~~网站内置 agent 用哪个 LLM？~~ **已确认**：Tencent Cloud 的 `deepseek/deepseek-flash`（DeepSeek-V4.1-Flash-1017），`LLM_BASE_URL=https://tokenhub-intl.tencentcloudmaas.com/plan/v3`，配置来自 dsh profile `desktop` 的 `tencent` provider。这个接口不支持 `developer` 角色，系统提示必须用 `system` 角色。`LLM_API_KEY` 由用户填入 `.env`。
-3. **dsh 写入前要不要加提案确认？** 默认不加，直接写入（D10）。插件 config 里留了 `confirmWrites` 开关。
+3. ~~dsh 写入前要不要加提案确认？~~ **已按默认验收**：不加，直接写入（D10）。插件 config 里留了 `confirmWrites` 开关（默认 false）。真机五轮全过（`80dc043`、DELIVERY §4.6），dsh 直写路径经用户验收成立。[SolAudit-C 2026-11-10 更新状态]
 4. ~~owner 用户名和密码~~ **已提供**，在 `.env` 里。实现时不得打印、记录或回显这两个值。
+
+## 交付后状态注记（[SolAudit-C] 2026-11-10，HEAD 054486d）
+
+- 上节 4 项确认问题全部落定（1/2/4 已确认，3 已按默认验收）。
+- 「重复日计划」功能已取消，未进主项目（在测试工程试验后由用户决定取消）。
+- 沙箱（design-lab）功能**未整体合并**：主项目仅外科式移植「外观主题」机制（4896b31 霜蓝瓷/夜墨双主题 + 054486d 状态栏修复），夜班功能与全部动效明确排除在外。

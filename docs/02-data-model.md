@@ -8,7 +8,7 @@
 - 列表排序用 `position REAL`。插入到 a、b 之间时取 `(a+b)/2`；追加到末尾时取 `max+1`。
 - 「空」的约定：空字符串和 `NULL` 一律规范化成**不存行**或 `NULL`，见各表说明。
 - 每张业务表都有 `updated_at`，由 `applyOps` 统一维护。
-- 迁移文件位于 `server/migrations/NNN_name.sql`，按序号执行。已执行的版本记在 `meta.schema_version`。
+- 迁移文件位于 `server/migrations/NNN_name.sql`，按序号执行。已执行的版本记在 `meta.schema_version`。[SolAudit-C 2026-11-10：现势共 **8 个迁移**，schema_version=8（doctor 钉死）——`001_init`、`002_proposal_summary`、`003_agent_persona`（persona，16a2d32）、`004_agent_archive`（会话归档，d213d94）、`005_movie_fields`（released/note，7863ea5）、`006_project_groups`（组模型放开，0e5d59d）、`007_drop_empty_items`（清预插空行，b58999d）、`008_backfill_items`（每组补齐 idx0/1/2，6a1e630）。下方 DDL 是 001 的历史快照，后续变更以迁移文件与本节注记为准。]
 
 ## 1. DDL（`001_init.sql`）
 
@@ -160,6 +160,8 @@ CREATE TABLE project_items (
   updated_at  INTEGER NOT NULL,
   PRIMARY KEY (project_id, grp, idx)
 );
+-- [SolAudit-C] 006 重建本表去掉 grp/idx 两个 CHECK（仅 >=0），并新增 project_groups 表
+-- （project_id + grp，title）；上方为 001 历史快照，现势见 §3 不变量 3 注记。
 
 -- ===== 变更日志（撤销与审计） =====
 CREATE TABLE changes (
@@ -235,7 +237,7 @@ CREATE TABLE proposals (
 
 1. `slots` 只存非空文本，hour ∈ [5, 24]。
 2. `days`、`months`、`years`、`habits` 行按需创建（upsert），全默认值的行可以存在。读取时，行不存在等价于全默认值。
-3. 每个 `projects` 行恰好有 15 个 `project_items` 行（3 组 × 5 个）。由 `project.create` 一次性插入，之后只更新、不增删。
+3. ~~每个 `projects` 行恰好有 15 个 `project_items` 行（3 组 × 5 个）。由 `project.create` 一次性插入，之后只更新、不增删。~~ [SolAudit-C 2026-11-10：此不变量自 v6（006_project_groups）起**废止**，PROJECT-REDESIGN §2 已宣布；现势（Project-v4 6a1e630）为——`project.create` 预插 3 组 × 每组 3 条空条目（9 行 items + 3 行 groups）作为**创建基线**；组数与条目数可增删（group.add / item.add / item.remove），grp/idx 仅要求非负、允许空洞（UI 按 idx 升序跳过空洞渲染）。9 行不是永久总数。]
 4. `habits.checked` 是去重后的升序 JSON 数组，元素 ∈ [1, 该月天数]。
 5. 已软删除的项目（`deleted_at` 不为空）不出现在任何读视图中，只能通过撤销恢复。
 6. `changes` 只追加。撤销时不删除原记录，而是新写一条 `source='undo'` 的 change，并回填原记录的 `undone_by`。
@@ -265,5 +267,6 @@ CREATE TABLE proposals (
 | list_items / readings / movies | `list_items:<uuid>` 等 |
 | projects | `projects:<uuid>` |
 | project_items | `project_items:<uuid>/1/3` |
+| project_groups | `project_groups:<uuid>/<grp>`（006 新增；hardDelete/create 快照含组行）[SolAudit-C] |
 
 指纹定义：`fp(row) = row === null ? 'absent' : sha1(stableStringify(row 去掉 updated_at))`，取前 16 位十六进制。

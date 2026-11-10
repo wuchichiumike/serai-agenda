@@ -1,6 +1,6 @@
 # 07 · 网站内置 agent（`server/src/agent`）
 
-这个 agent 有两种模式：配置了 LLM 时走 `llm` 模式，没配置时走 `rules` 模式。两种模式最终都输出「提案」，**都不直接写库**（D9）。
+这个 agent 有两种模式：配置了 LLM 时走 `llm` 模式，没配置时走 `rules` 模式。两种模式对**业务数据**都只输出「提案」，**不直接写库**（D9）。唯一例外是 `update_persona`（§2）：persona 是 agent 自身设置（名字/偏好备忘），不是日程业务数据，直接写库生效。[SolAudit-C 2026-11-10：16a2d32 上线 update_persona 后按代码现势（server/src/agent/tools.ts `case 'update_persona'` 注释）补记此例外，D9 边界同步见 docs/00。]
 
 ## 1. LLM 客户端（`llm.ts`）
 
@@ -9,10 +9,10 @@
 ```ts
 export interface ChatMsg { role: 'system'|'user'|'assistant'|'tool'; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string }
 export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
-export async function* streamChat(cfg: LlmConfig, req: { messages: ChatMsg[]; tools: ToolSpec[]; signal: AbortSignal }):
+export async function* streamChat(cfg: LlmConfig, req: { messages: ChatMsg[]; tools: ToolSpec[]; signal: AbortSignal; log?: Logger; maxTokens?: number }):
   AsyncGenerator<{ type: 'text'; text: string } | { type: 'tool_calls'; calls: ToolCall[] } | { type: 'finish'; reason: string }>
 ```
-- 按 `index` 累积 `choices[0].delta.tool_calls[]` 的分片。收到 `finish_reason` 后，一次性产出 `tool_calls`。
+- 按 `index` 累积 `choices[0].delta.tool_calls[]` 的分片。收到 `finish_reason` 后，一次性产出 `tool_calls`。部分 provider 不发 `finish_reason` 直接 `data: [DONE]`：此时也按已积累的分片收尾产出 `tool_calls`（`llm.ts` 168–175）。[SolAudit-C：`log`/`maxTokens` 为后加可选参数，`max_tokens = max(LLM_MAX_TOKENS, req.maxTokens)`；依据 llm.ts 现势签名。]
 - 超时用 `AbortSignal.timeout(cfg.timeoutMs)`，和调用方传入的 signal 合并（`AbortSignal.any`）。
 - 收到非 2xx 响应或网络错误时，抛 `AppError('LlmUnavailable', …)`。不重试，由用户重新发送。
 - 日志里不记录 `apiKey`，也不记录完整的 messages，只记录 token 用量和耗时。
@@ -26,7 +26,7 @@ export async function* streamChat(cfg: LlmConfig, req: { messages: ChatMsg[]; to
 
 ## 2. 工具（`tools.ts`）
 
-工具分两类。读工具立即执行，结果作为 tool 消息回传给 LLM。只有一个写工具 `propose_changes`，它只生成提案。
+工具分两类。读工具立即执行，结果作为 tool 消息回传给 LLM。写工具两个：`propose_changes` 只生成提案；`update_persona` 直接写库保存 agent 自身设置（见开头例外说明与 §2 末）。共 10 个工具。[SolAudit-C：16a2d32 后代码现势为 10 工具（tools.ts `toolSpecs()`），原表 9 个缺 `update_persona`。]
 
 | name | 参数（JSON Schema 要点） | 执行 |
 | --- | --- | --- |
@@ -34,11 +34,12 @@ export async function* streamChat(cfg: LlmConfig, req: { messages: ChatMsg[]; to
 | `get_day_detail` | `{ date }` | `getDayView` |
 | `find_entries` | `{ query: string, from?: date, to?: date }` | `search`，取前 10 条 |
 | `get_month` | `{ month }` | `getMonthView` 的 todos、habits、money（不含 days） |
-| `get_year` | `{ year }` | `getYearView` 的清单部分和 stats |
-| `list_projects` | `{}` | `listProjects` |
+| `get_year` | `{ year }` | `getYearView` 的清单部分（wish/travel/shopping/readings/movies）、stats 与年度字段（planRate/notes/sentence/moments/momentsRate） |
+| `list_projects` | `{}` | `listProjects`；输出尾行附「已归档 N 个」（PROJECT-REDESIGN p2 归档计数） |
 | `get_project` | `{ id }` | `getProject` |
 | `free_slots` | `{ date, from?: 8, to?: 22 }` | 返回该日 [from, to] 中没有 slot 的整点 |
 | `propose_changes` | `{ summary: string(≤80), ops: Op[] }`，Op 的 JSON Schema 由 `shared/ops.ts` 的 zod 定义经 zod v4 内置的 `z.toJSONSchema()` 生成（全项目统一用 zod v4） | 见 §4 |
+| `update_persona` | `{ name?: string(≤40), notes?: string(≤2000), reason?: string(≤200) }`，name/notes 至少其一；name 空串 = 清除名字回落「日程助理」，notes 全文覆盖 | 直接调 `setPersona` 写 `agent_persona` 表（迁移 003），不走提案 |
 
 ```ts
 export function toolSpecs(): ToolSpec[]
@@ -48,14 +49,18 @@ export async function runTool(ctx, name: string, argsJson: string, turn: TurnSta
 - 工具结果序列化后如果超过 8000 字符，就截断并附上 `"truncated": true`。
 - 同一轮对话最多调用 `propose_changes` 一次。第二次调用时，返回错误「本轮已生成提案，请等待用户确认」。
 
+### persona（16a2d32）
+
+`agent_persona` 表（迁移 003）单行 `id='default'`，`{ name, notes }`。`name` 空串 = 未命名，显示与自称回落默认「日程助理」（`DEFAULT_PERSONA_NAME`）；`notes` 是用户偏好备忘。`GET /api/agent/status` 的响应带 `name` 字段（chat 标题显示用；docs/04 端点表的同步由 04 域处理）。[SolAudit-C：依据 routes/agent.ts 36–41、persona.ts 现势。]
+
 ## 3. 系统提示（`prompt.ts`）
 
 ```ts
-export function buildSystemPrompt(input: { today: string; tz: string; view: { name: string; date?: string } }): string
+export function buildSystemPrompt(input: { today: string; tz: string; view: { name: string; date?: string }; persona: { name: string; notes: string } }): string
 ```
 内容要点（中文，控制在 1200 字以内）：
 
-1. 身份：你是 SerAI Agenda 的日程助手，只处理这本手账里的数据。
+1. 身份：你是 SerAI Agenda 的日程助手，只处理这本手账里的数据。`persona.name` 非空时身份句为「你是『{name}』…」；为空时提示「目前还没有名字；用户想给你起名时可以接受并用 update_persona 记住」。`persona.notes` 非空时注入「用户对你的偏好备忘（请遵守）」段。[SolAudit-C：16a2d32 后签名与身份段按 prompt.ts 现势更新。]
 2. 当前上下文：今天是 `{today}`（周X），时区 `{tz}`；用户正在看 `{view.name}` `{view.date}`。用户没说日期时，日计划页以 `view.date` 为准，其它页面以今天为准。
 3. 数据规则：日程按**整点**记录，范围 5–24 点。「下午 3 点到 5 点」表示 15 和 16 两格。半点向下取整，并在回复中说明。
 4. 周的约定：「这周 / 下周 X」按周一为一周的开始来理解（D14）。日期一律输出 `YYYY-MM-DD`。
@@ -71,7 +76,7 @@ export async function runTurn(ctx, input: { conversationId; text; view; userId }
 ```
 1. 把 user 消息写入 `agent_messages`（`seq = max+1`），`meta.viewContext = view`。
 2. 如果 `ctx.config.llm` 为空，走 `rules.runRulesTurn()`（§6），然后 return。
-3. 构造 messages：系统提示，加上这个会话最近 **20 条**消息（user、assistant、tool 都按原样还原），再加上当前这条 user 消息。
+3. 构造 messages：系统提示（含 persona，§3），加上这个会话最近 **20 条**消息（user、assistant、tool 都按原样还原），再加上当前这条 user 消息。
 4. 循环，**最多 6 轮工具调用**：
    - `for await (ev of streamChat(...))`：`text` 事件转发为 SSE 的 `delta`，并累积到 assistant 文本；`tool_calls` 事件记下调用列表。
    - 没有 tool_calls 时结束循环。
@@ -112,3 +117,4 @@ interface RuleReader { slotsOf(date: string): Record<number, string>; find(keywo
 - 单条用户消息最长 2000 字。每个会话最多保留 200 条消息，超出后只保留最近 200 条。
 - 同一个会话同一时间只允许一个回合在执行。用进程内的 `Map<conversationId, AbortController>` 控制，新回合到来时返回 409。
 - 工具只能读写本库的数据，不提供任何网络访问或文件访问工具。
+- 会话归档（d213d94，迁移 004）：`POST /api/agent/conversations/:id/archive` 幂等 204；会话列表排除归档项；归档会话 7 天内详情仍可读（响应带 `archived`），超期由维护任务按 proposals→agent_messages→会话 顺序物理删。[SolAudit-C：routes/agent.ts 43–94、maintenance 现势补记；04 端点表的同步由 04 域处理。]

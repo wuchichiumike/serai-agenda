@@ -65,7 +65,7 @@ serai-agenda/
 
 ## 4. 配置（env）
 
-服务端和 AI 客户端共用**项目根目录的 `.env`**（`~/Downloads/serai-agenda/.env`，权限 600，已加入 `.gitignore`）。仓库里另外提交一份不含真实值的 `.env.example`。启动时由 `node --env-file=<repo>/.env` 加载。
+服务端和 AI 客户端共用**项目根目录的 `.env`**（`~/Downloads/serai-agenda/.env`，权限 600，已加入 `.gitignore`）。[SolAudit-C 2026-11-10：项目已搬家，现势路径为 `/Users/mikewu/Desktop/serai-agenda/.env`（DELIVERY D5 全局映射；dsh-plugin config.ts 默认值与 cordis.patch.yml 均已用 Desktop 路径）。] 仓库里另外提交一份不含真实值的 `.env.example`。启动时由 `node --env-file=<repo>/.env` 加载。
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ serai-agenda/
 | `SESSION_TTL_DAYS` | `30` | cookie 会话，滑动续期 |
 | `TOKEN_TTL_HOURS` | `24` | Bearer token，不续期，过期后客户端重新换 |
 | `COOKIE_SECURE` | `1` | 只在本机 HTTP 开发时设 `0` |
-| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 已填 base URL 和 model；key 待填 | Tencent Cloud `deepseek/deepseek-flash`。三项任一为空时使用规则后备 |
+| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 已填 base URL、model 和 key | [SolAudit-C 2026-11-10：key 已填入并由 doctor 第 9 项真连验证通过（DELIVERY-PHASE6 §自检证据、DELIVERY §4.1「9/9 全 ✓」）] Tencent Cloud `deepseek/deepseek-flash`。三项任一为空时使用规则后备 |
 | `LLM_TIMEOUT_MS` | `60000` | |
 | `BACKUP_KEEP_DAYS` | `14` | |
 | `LOG_LEVEL` | `info` | |

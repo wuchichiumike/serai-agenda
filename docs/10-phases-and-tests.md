@@ -2,6 +2,8 @@
 
 每个阶段完成后都要满足三个条件才能进入下一阶段：`pnpm test` 全部通过、`pnpm typecheck` 没有错误、本阶段验收清单逐项通过。每个阶段单独提交一次。
 
+> [SolAudit-C 2026-11-10] 本文件是计划清单，`[ ]` 不回填；全部六个阶段的逐项完成态与证据以 **docs/DELIVERY.md §2 勾检**为准（基线 44b32c4），交付后增量见 DELIVERY.md §8。
+
 ## Phase 0 · 脚手架
 
 - [ ] 搭好 pnpm workspace：`shared`、`server`、`web`、`dsh-plugin` 四个包。tsconfig 用 strict，开启 `noUncheckedIndexedAccess`。
@@ -77,7 +79,7 @@
 
 ## Phase 5 · dsh 插件
 
-- [ ] 先按 08 的「核对记录」核对 API。完成 `client.ts`、`credentials.ts`、`tools.ts`、`prompt.ts`、`format.ts`。
+- [ ] 先按 08 的「核对记录」核对 API。完成 `client.ts`（实况改名 `agenda-client.ts`，原因见 08 §7 偏差① [SolAudit-C]）、`credentials.ts`、`tools.ts`、`prompt.ts`、`format.ts`。
 - [ ] 面板（`panel`）放到最后做。如果 dsh 的 client API 和预期不符，可以只交付工具部分，在 08 §7 记录原因。
 
 测试：

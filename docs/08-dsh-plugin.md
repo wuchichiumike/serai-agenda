@@ -15,7 +15,7 @@ dsh-plugin/
 ├─ src/
 │  ├─ index.ts            # cordis 插件入口
 │  ├─ config.ts           # schemastery Config
-│  ├─ client.ts           # AgendaClient（HTTP + token 缓存）
+│  ├─ agenda-client.ts    # AgendaClient（HTTP + token 缓存）[SolAudit-C：原名 client.ts，因 tsdown 输出路径冲突改名，见 §7 偏差①]
 │  ├─ credentials.ts      # 读取项目 .env 里的 USERNAME/PASSWORD
 │  ├─ tools.ts            # agenda_* 工具
 │  ├─ prompt.ts           # 系统提示段
@@ -37,7 +37,7 @@ dsh-plugin/
       name: dsh-serai-agenda
       config:
         baseUrl: http://127.0.0.1:8080
-        credentialsFile: ~/Downloads/serai-agenda/.env
+        credentialsFile: /Users/mikewu/Desktop/serai-agenda/.env   # [SolAudit-C] 项目已从 ~/Downloads 搬家；§7 偏差② 的桌面路径同步进正文（与 cordis.patch.yml、config.ts 默认值一致）
         confirmWrites: false
 ```
 
@@ -46,7 +46,7 @@ dsh-plugin/
 export interface Config { baseUrl: string; credentialsFile: string; confirmWrites: boolean; requestTimeoutMs: number; promptOrder: number; panel: boolean }
 export const Config: z<Config> = z.object({
   baseUrl: z.string().default('http://127.0.0.1:8080'),
-  credentialsFile: z.string().default('~/Downloads/serai-agenda/.env'),
+  credentialsFile: z.string().default('/Users/mikewu/Desktop/serai-agenda/.env'),
   confirmWrites: z.boolean().default(false),
   requestTimeoutMs: z.natural().default(15000),
   promptOrder: z.natural().default(130),
@@ -62,7 +62,7 @@ export function apply(ctx: Context, config: Config): void
 ```
 `apply` 依次做四件事：`const client = new AgendaClient(config)`；调用 `registerAgendaTools(ctx, client, config)`；调用 `ctx.systemPrompt.section({ name: 'serai-agenda:usage', order: config.promptOrder, text: () => AGENDA_PROMPT })`；如果 `config.panel` 为真，调用 `registerPanelProxy(ctx, client)`。
 
-安装：`dsh plugin --profile desktop add ~/Downloads/serai-agenda/dsh-plugin`。这和参照实现说明的安装方式一致：本地路径会经 pnpm 安装进 profile，然后加入 bundles 列表。
+安装：`dsh plugin --profile desktop add ~/Downloads/serai-agenda/dsh-plugin`。这和参照实现说明的安装方式一致：本地路径会经 pnpm 安装进 profile，然后加入 bundles 列表。[SolAudit-C 实况注：本机 desktop profile 归应用托管，该 CLI 被拒；实际经 plugin_manager 安装成功（DELIVERY §4.6、80dc043 真机五轮全过）。]
 
 ## 3. 凭证与 HTTP 客户端
 
@@ -76,7 +76,7 @@ export function loadCredentials(file: string): { baseUrl?: string; username: str
 - 缺少用户名或密码时抛错，错误信息里给出文件路径和需要的变量名，**不包含任何密码内容**。
 
 ```ts
-// src/client.ts
+// src/agenda-client.ts（原名 client.ts，见 §1/§7 偏差①）
 export class AgendaClient {
   constructor(config: Config)
   get<T>(path: string, signal?: AbortSignal): Promise<T>
@@ -95,7 +95,7 @@ export class AgendaClient {
 ```ts
 export function registerAgendaTools(ctx: Context, client: AgendaClient, config: Config): void
 ```
-每个工具都用 `ctx.tools.register(defineTool({ name, description, parameters, output?, async execute(args, exec) {...} }))` 注册。`parameters` 的写法和参照实现相同（`{ field: { type, required?, description, enum?, items? } }`）。`exec.signal` 要透传给 client。
+每个工具都用 `ctx.tools.register(defineTool({ name, description, parameters, output, async execute(args, exec) {...} }))` 注册（`output` 必填，全部工具按参照实现的 `{ text }` 文本输出模式声明，见 §7 核对记录）。`parameters` 的写法和参照实现相同（`{ field: { type, required?, description, enum?, items? } }`）。`exec.signal` 要透传给 client。
 
 | 工具 | 参数 | 调用 | 返回给模型 |
 | --- | --- | --- | --- |
@@ -103,16 +103,16 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
 | `agenda_get_day_detail` | `date` | `GET /api/days/:date` | slots、方格区、小结、心情/天气（转成中文名称） |
 | `agenda_find` | `query`, `from?`, `to?` | `GET /api/search` | 命中列表，每条带 kind、日期、时段、id |
 | `agenda_get_month` | `month` (YYYY-MM) | `GET /api/months/:m` | 待办（带 id 和完成状态）、Habit 名称和打卡天数、收支四项 |
-| `agenda_get_year` | `year` | `GET /api/years/:y` | 心愿、旅行、购物清单（带 id）、阅读、电影、stats |
-| `agenda_list_projects` | — | `GET /api/projects` | |
-| `agenda_get_project` | `id` | `GET /api/projects/:id` | |
+| `agenda_get_year` | `year` | `GET /api/years/:y` | 心愿、旅行、购物清单（带 id）、阅读、电影（含 released 上映年份与 note 观后感，迁移 005）、stats |
+| `agenda_list_projects` | — | `GET /api/projects` | 输出尾行附「已归档 N 个」（PROJECT-REDESIGN p2） |
+| `agenda_get_project` | `id` | `GET /api/projects/:id` | 按 `groups`（组标题 + 组内条目）渲染；空组名回退「任务分解/进展记录/备注」或「第N组」 |
 | `agenda_apply` | `ops` (array, required), `summary` (string), `dry_run` (boolean) | `POST /api/ops` | `{ change_id, summary, preview }`；preview 由 `format.preview()` 渲染成和网站提案卡片相同的「新增/修改/删除/移动」文字列表 |
 | `agenda_undo` | `change_id` (required), `force` (boolean) | `POST /api/changes/:id/undo` | 新的 change_id；冲突时把不一致的键列出来交给模型 |
 | `agenda_recent_changes` | `limit` (默认 10) | `GET /api/changes` | 只列出 source 是 `dsh` 的条目和最近 5 条其它来源的条目 |
 
 `agenda_apply` 的特殊处理：
 
-- `ops` 参数的 JSON Schema 由 `shared/ops.ts` 生成（和 07 §2 共用同一份），工具描述里附上 Op 速查表（每种 op 一行，写明字段）。
+- `ops` 参数在 `defineTool.parameters` 里声明为 `{ type: 'array', items: { type: 'json' } }`（开放 JSON 数组节点），工具描述里附上 Op 速查表（每种 op 一行，写明字段）；schema 级约束由本地 `OpsSchema.safeParse`（来自 `shared/ops.ts`）执行。[SolAudit-C：原文「JSON Schema 由 shared/ops.ts 生成（和 07 §2 共用）」与代码不符——z.toJSONSchema 生成只用于网站 agent 的 `propose_changes`（07 §2 属实），插件侧 dsh-tools 的 parameters 写法不支持嵌套 schema 展开。依据 dsh-plugin/src/tools.ts `agenda_apply` 现势。]
 - 在插件里先用 `OpsSchema.safeParse` 校验一次。失败时直接把 issues 返回给模型，不发请求。
 - `config.confirmWrites=true` 时，工具总是以 `dry_run` 执行，并在返回中提示模型「请向用户展示 preview，用户同意后用 dry_run=false 重新调用」。
 
@@ -158,3 +158,5 @@ export function registerPanelProxy(ctx: Context, client: AgendaClient): void
 | 2026-11-09 | registry 可用性 | `@deepseek-ai/cordis` 4.0.5/4.1.0、`@deepseek-ai/schemastery` 3.18.5/3.19.0、`@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-system-prompt` 及各 dsh-client-* 均有 0.2.1-rc.5（与本机 desktop runtime 0.2.1-rc.5 对齐）；`tsdown` 最新 0.23.7（参照实现用 0.22.2，client bundle 协议不变）。peer 依赖按本文写 `*`。 |
 | 2026-11-09 | 实现偏差记录 | ① `src/client.ts` 改名为 **`src/agenda-client.ts`**：tsdown 的 client bundle 输出到 `lib/client.js`，与 tsc 把 `src/client.ts` 编到 `lib/client.js` 路径冲突（参照实现没有顶层 client.ts 所以没踩到）。② `credentialsFile` 默认值按项目搬家写 `/Users/mikewu/Desktop/serai-agenda/.env`（§2 原文的 ~/Downloads 旧路径作废）。③ 面板默认关闭（`panel: false`），与本文一致；开启后 iframe 走 `/plugins/serai-agenda/app/?embed=1#/day/<今天>`，今天日期由面板内 fetch `/api/auth/me` 取得。 |
 | 2026-11-09 | 验收状态 | 工具+凭证+客户端+提示段+反代+面板全部实现并有单测；集成用例（真实 server、临时 DATA_DIR）走通 token→apply→source=dsh→undo 闭环。**「dsh 会话内安装插件」（`dsh plugin --profile desktop add …`）留待用户验收**。 |
+| 2026-11-10 | 验收状态更新（[SolAudit-C]） | 真机验收已完成：`dsh plugin` CLI 被拒（desktop profile 归应用托管），经 **plugin_manager** 安装成功（`adf4b97` 修复 tsdown 未打包 shared 的问题），4 轮工具闭环 + 五轮全过（`80dc043` 报告、DELIVERY §4.6）。上行「留待用户验收」为历史状态，保留记录。 |
+| 2026-11-10 | Op 速查表 vs shared/ops.ts 逐条核对（[SolAudit-C]） | 速查表头注释「32 种 Op」**与代码不符（代码缺陷，待修，P2）**：`OP_QUICKREF` 实际只列 **31 种**——缺 `project.unarchive`（归档恢复无行可查）；`movie.add/patch` 行缺 `released`/`note` 字段（迁移 005 后 schema 已有，format.year 已展示）。其余 31 行字段与 shared/ops.ts 一致（含 grp/idx 放开、hardDelete、group.add/group/item.add/item.remove）。依红线本审计不改代码，仅报告。 |
