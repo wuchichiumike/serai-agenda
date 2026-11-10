@@ -102,10 +102,20 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       } catch {
         merged = ops;
       }
+      // [P0-2] before 与 after_fp 同步合并：合并组只追加新变化键，
+      // 保持「before 键集 ⊇ after_fp 键集且撤销恢复的每个键都受冲突检查」
+      let mergedBefore: Record<EntityKey, Row | null>;
+      try {
+        mergedBefore = JSON.parse(target.before) as Record<EntityKey, Row | null>;
+      } catch {
+        mergedBefore = {};
+      }
+      for (const k of changed) if (!(k in mergedBefore)) mergedBefore[k] = before[k] ?? null;
       db.prepare(
-        `UPDATE changes SET ops = ?, after_fp = ?, updated_at = ?, summary = ? WHERE id = ?`,
+        `UPDATE changes SET ops = ?, before = ?, after_fp = ?, updated_at = ?, summary = ? WHERE id = ?`,
       ).run(
         JSON.stringify(merged),
+        JSON.stringify(mergedBefore),
         JSON.stringify({ ...JSON.parse(target.after_fp), ...afterFp }),
         now,
         clampSummary(
@@ -129,7 +139,8 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       meta.source,
       summary,
       JSON.stringify(ops),
-      JSON.stringify(Object.fromEntries(keys.map((k) => [k, before[k]]))),
+      // [P0-2] before 与 after_fp 同步只保留有效变化键（03 §3 步骤 5 的完整语义）
+      JSON.stringify(Object.fromEntries(changed.map((k) => [k, before[k] ?? null]))),
       JSON.stringify(afterFp),
       JSON.stringify(scopes),
       meta.proposalId ?? null,

@@ -62,18 +62,30 @@ export function undoChange(
       if (fingerprint(readRow(db, k)) !== fp)
         mismatched.push({ key: k, current: rowDigest(readRow(db, k)) });
     }
+    // [P0-2] 旧记录兼容：before 有、after_fp 无的键 = 该 change 没动过的
+    // 「无效写」键（修复前持久化的缺陷格式）。期望现值仍等于写前值；
+    // 不等说明有后续写入，报 UndoConflict，且这些键不参与恢复。
+    const restored: Record<EntityKey, Row | null> = {};
+    for (const [k, v] of Object.entries(before)) {
+      if (k in afterFp) {
+        restored[k] = v;
+        continue;
+      }
+      if (fingerprint(readRow(db, k)) !== fingerprint(v))
+        mismatched.push({ key: k, current: rowDigest(readRow(db, k)) });
+    }
     if (mismatched.length > 0 && !meta.force) {
       throw new AppError('UndoConflict', '数据已被后续修改', { keys: mismatched });
     }
 
     // 3. restoreRow：父表先恢复，子表先删除（FK 安全）
     const restoreKeys = restoreOrder(
-      Object.entries(before)
+      Object.entries(restored)
         .filter(([, v]) => v !== null)
         .map(([k]) => k),
     );
     const deleteKeys = deleteOrder(
-      Object.entries(before)
+      Object.entries(restored)
         .filter(([, v]) => v === null)
         .map(([k]) => k),
     );
