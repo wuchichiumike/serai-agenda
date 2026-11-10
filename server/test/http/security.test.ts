@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../../src/config.js';
 import { AGENT, CSRF, HOST, OWNER, SLOT_OP, makeApp, userId } from './util.js';
 
 describe('Host 校验（docs/01 §5）', () => {
@@ -14,7 +15,9 @@ describe('Host 校验（docs/01 §5）', () => {
       headers: { host: 'evil.example.com' },
     });
     expect(r.statusCode).toBe(421);
-    expect((r.json() as { error: { code: string } }).error.code).toBe('MisdirectedRequest');
+    expect((r.json() as { error: { code: string } }).error.code).toBe(
+      'MisdirectedRequest',
+    );
     // 公网 origin 的 host 允许
     const ok = await a.app.inject({
       method: 'GET',
@@ -219,7 +222,10 @@ describe('agent 权限（docs/04 §2）', () => {
     const { cookie } = await a.loginCookie();
     const eo = await a.inject({ method: 'GET', url: '/api/export', headers: { cookie } });
     expect(eo.statusCode).toBe(200);
-    const payload = eo.json() as { exportedAt: number; tables: Record<string, unknown[]> };
+    const payload = eo.json() as {
+      exportedAt: number;
+      tables: Record<string, unknown[]>;
+    };
     expect(Object.keys(payload.tables).sort()).toEqual(
       [
         'days',
@@ -320,5 +326,77 @@ describe('users 同步（docs/10 §2.6）', () => {
     const fresh = await a.loginCookie('testuser', 'newpassword9999');
     expect(fresh.status).toBe(200);
     await a.app.close();
+  });
+});
+
+/**
+ * G5 / P2-4：配置校验错误消息「只报变量名不报值」（docs/01 §4 / D8）。
+ * 每个用例提交带 CANARY 标记的非法值，断言错误文本含变量名、不含提交值。
+ */
+describe('配置校验错误去值化（P2-4）', () => {
+  function envWith(overrides: Record<string, string>): Record<string, string> {
+    return {
+      HOST: '127.0.0.1',
+      PORT: '8080',
+      USERNAME: 'testuser',
+      PASSWORD: 'testpassword123',
+      ...overrides,
+    };
+  }
+
+  function messageOf(fn: () => unknown): string {
+    try {
+      fn();
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+    throw new Error('期望 loadConfig 抛出，实际未抛出');
+  }
+
+  it('PUBLIC_ORIGINS 非法 URL：报变量名，不回显值（值可含 URL 内嵌凭据）', () => {
+    const canary = 'CANARY_ORIGIN_9f3e_secret';
+    const msg = messageOf(() =>
+      loadConfig(envWith({ PUBLIC_ORIGINS: `https://user:${canary}@` })),
+    );
+    expect(msg).toContain('PUBLIC_ORIGINS');
+    expect(msg).not.toContain(canary);
+    expect(msg).not.toContain('user:');
+  });
+
+  it('TZ_NAME 非法时区：报变量名，不回显值', () => {
+    const canary = 'CANARY/Zone_7a21';
+    const msg = messageOf(() => loadConfig(envWith({ TZ_NAME: canary })));
+    expect(msg).toContain('TZ_NAME');
+    expect(msg).not.toContain(canary);
+  });
+
+  it('zod schema 失败聚合消息：只列变量名，不回显值', () => {
+    const canary = 'CANARY_PORT_5d88';
+    const msg = messageOf(() => loadConfig(envWith({ PORT: canary })));
+    expect(msg).toContain('PORT');
+    expect(msg).not.toContain(canary);
+  });
+
+  it('USERNAME 不合法：报变量名与规则，不回显值', () => {
+    const canary = 'CANARY user!@#';
+    const msg = messageOf(() => loadConfig(envWith({ USERNAME: canary })));
+    expect(msg).toContain('USERNAME');
+    expect(msg).not.toContain(canary);
+  });
+
+  it('PASSWORD 长度不足：报变量名，不回显值', () => {
+    const canary = 'CAN7x';
+    const msg = messageOf(() => loadConfig(envWith({ PASSWORD: canary })));
+    expect(msg).toContain('PASSWORD');
+    expect(msg).not.toContain(canary);
+  });
+
+  it('AGENT_PASSWORD 长度不足：报变量名，不回显值', () => {
+    const canary = 'CANARY7';
+    const msg = messageOf(() =>
+      loadConfig(envWith({ AGENT_USERNAME: 'botuser', AGENT_PASSWORD: canary })),
+    );
+    expect(msg).toContain('AGENT_PASSWORD');
+    expect(msg).not.toContain(canary);
   });
 });
