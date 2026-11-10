@@ -115,7 +115,11 @@ describe('dsh-plugin ↔ agenda-server 闭环', () => {
     const applyText = await run('agenda_apply', {
       ops: [{ op: 'slot.set', date: '2026-11-12', hour: 9, text: '插件集成测试：晨跑' }],
     });
-    expect(applyText).toContain('已写入');
+    // [DefectFix-DG3G7 · D7] applyResult 不再输出「已写入：{summary}」背书；
+    // 成功证据 = preview 逐条事实行 + change_id，摘要降为参考行。
+    expect(applyText).toContain('[新增] 11/12 周四（后天） 9:00：插件集成测试：晨跑');
+    expect(applyText).toContain('参考摘要');
+    expect(applyText).not.toContain('已写入');
     const changeId = /change_id=([\w-]+)/.exec(applyText)?.[1];
     expect(changeId).toBeTruthy();
 

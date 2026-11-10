@@ -173,3 +173,107 @@ describe('format.year · 电影行（[Movie-card]）', () => {
     expect(out).toContain('  《A》 id=m2');
   });
 });
+
+// —— [DefectFix-DG3G7] D7：applyResult 不得用调用方摘要背书「已写入」；读回缺口 ——
+
+describe('format.applyResult · preview 逐条事实 vs summary 参考（D7）', () => {
+  const base = {
+    changeId: 'c1',
+    noop: false,
+    scopes: ['movies:m1'],
+    created: {},
+    summary: '天才游戏：上映年份写入 released，评分 3',
+    preview: [] as OpPreview[],
+  };
+  it('合法局部写：摘要声称 released 已写入、preview 只有标题/观后感事实 → 不背书「已写入」，摘要降为参考行', () => {
+    const out = format.applyResult({
+      ...base,
+      preview: [
+        { kind: 'mod', label: '观影记录', before: '《天才游戏》', after: '天才游戏' },
+        { kind: 'mod', label: '观影记录', after: '观后感' },
+      ],
+    });
+    expect(out).not.toContain('已写入');
+    expect(out).toContain('[修改] 观影记录'); // preview 逐条事实保留为证据面
+    expect(out).toContain('change_id=c1');
+    expect(out).toContain('参考'); // 摘要被标记为参考
+    expect(out).toContain('released'); // 摘要文字不删除，只降级
+  });
+  it('G1 strict 拒后重放的 noop 响应：无任何写入宣称', () => {
+    const out = format.applyResult({ ...base, changeId: 'c2', noop: true, summary: '无实际变化' });
+    expect(out).not.toContain('已写入');
+    expect(out).toContain('无实际变化');
+  });
+  it('成功但 preview 为空：明示不可宣称字段写入', () => {
+    const out = format.applyResult({ ...base, preview: [], summary: '已写入全部字段' });
+    expect(out).toContain('preview 为空');
+    expect(out).toContain('请勿据此宣称');
+    expect(out).not.toContain('已写入全部字段。change_id'); // 摘要不再拼进事实行
+  });
+  it('删除/移动/待办类 preview 行照常作为事实展示', () => {
+    const out = format.applyResult({
+      ...base,
+      preview: [
+        { kind: 'del', label: '11/10 周二 10:00', before: '开会' },
+        { kind: 'move', label: '11/09 → 11/11', after: '体检', warn: '将覆盖：写论文' },
+        { kind: 'todo', label: '11月 待办', after: '交稿' },
+      ],
+    });
+    expect(out).toContain('[删除] 11/10 周二 10:00：开会');
+    expect(out).toContain('[移动] 11/09 → 11/11：体检（将覆盖：写论文）');
+    expect(out).toContain('[待办] 11月 待办：交稿');
+  });
+  it('dry run 行为不变：明示未写入', () => {
+    const out = format.applyResult({
+      ...base,
+      changeId: null,
+      preview: [{ kind: 'add', label: '2026 年观影', after: '沙丘2(2024)' }],
+    });
+    expect(out).toContain('dry run：未写入');
+    expect(out).not.toContain('已写入');
+  });
+});
+
+describe('format.year · 阅读行显示 note（读回缺口，D7）', () => {
+  const base: YearView = {
+    year: 2026,
+    planRate: 0,
+    notes: '',
+    sentence: '',
+    moments: '',
+    momentsRate: 0,
+    wish: [],
+    travel: [],
+    shopping: [],
+    readings: [],
+    movies: [],
+    stats: { books: 1, movies: 0, cities: 0, cityList: [], wishDone: 0, wishFilled: 0 },
+  };
+  it('阅读行展示笔记并截断 60 字', () => {
+    const out = format.year({
+      ...base,
+      readings: [
+        { id: 'r1', year: 2026, title: '沙丘', author: '赫伯特', rate: 4, note: '好'.repeat(80), position: 1 },
+      ],
+    });
+    const line = out.split('\n').find((l) => l.includes('《沙丘》'))!;
+    expect(line).toContain('4/5');
+    expect(line).toContain(`笔记：${'好'.repeat(60)}…`);
+    expect(line).not.toContain('好'.repeat(61));
+  });
+  it('note 前后空白/换行被规范化为单行展示', () => {
+    const out = format.year({
+      ...base,
+      readings: [{ id: 'r3', year: 2026, title: 'C', author: '', rate: 0, note: '  第一行\n  第二行  ', position: 1 }],
+    });
+    expect(out).toContain('笔记：第一行 第二行');
+  });
+  it('无笔记/空白笔记时输出与旧版一致', () => {
+    const out = format.year({
+      ...base,
+      readings: [{ id: 'r2', year: 2026, title: 'B', author: '', rate: 0, note: '  ', position: 1 }],
+    });
+    expect(out).toContain('  《B》 id=r2');
+    expect(out).not.toContain('笔记');
+  });
+});
