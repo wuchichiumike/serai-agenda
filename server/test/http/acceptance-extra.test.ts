@@ -10,6 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import type { ExportPayload } from '@serai-agenda/shared';
 import {
   AGENT,
   CSRF,
@@ -113,6 +114,49 @@ describe('export 文件名与 CSRF 允许列表', () => {
     expect(String(r.headers['content-disposition'])).toMatch(
       /^attachment; filename="serai-agenda-\d{8}\.json"$/,
     );
+    await a.app.close();
+  });
+
+  it('[G4/P1-1] 导出含 project_groups：组标题与空组不丢失', async () => {
+    const a = await makeApp();
+    const { cookie } = await a.loginCookie();
+    const projectId = '3f2a1b6c-7d5e-4a9c-8b3f-1e2d4c6a8b0f';
+    const opsRes = await a.inject({
+      method: 'POST',
+      url: '/api/ops',
+      headers: { cookie, origin: CSRF.origin, 'x-agenda-csrf': '1' },
+      payload: {
+        ops: [
+          { op: 'project.create', id: projectId, title: '导出组测试' },
+          { op: 'project.group', projectId, grp: 1, title: '文献阅读' },
+          { op: 'project.group.add', projectId },
+        ],
+      },
+    });
+    expect(opsRes.statusCode, opsRes.body).toBe(200);
+
+    const r = await a.inject({ method: 'GET', url: '/api/export', headers: { cookie } });
+    expect(r.statusCode).toBe(200);
+    const payload = r.json() as ExportPayload;
+    expect(payload.tables).toHaveProperty('project_groups');
+
+    type GroupRow = { project_id: string; grp: number; title: string };
+    const groups = (payload.tables['project_groups'] as GroupRow[])
+      .filter((g) => g.project_id === projectId)
+      .sort((x, y) => x.grp - y.grp);
+    // project.create 预插组 0/1/2（Project-v4），group.add 追加空组 3
+    expect(groups.map((g) => g.grp)).toEqual([0, 1, 2, 3]);
+    expect(groups.find((g) => g.grp === 1)?.title).toBe('文献阅读');
+
+    type ItemRow = { project_id: string; grp: number };
+    const itemGrps = new Set(
+      (payload.tables['project_items'] as ItemRow[])
+        .filter((i) => i.project_id === projectId)
+        .map((i) => i.grp),
+    );
+    // 空组（无任何条目行）也必须在导出中——组模型数据完整性
+    expect(itemGrps.has(3)).toBe(false);
+    expect(groups.some((g) => g.grp === 3)).toBe(true);
     await a.app.close();
   });
 

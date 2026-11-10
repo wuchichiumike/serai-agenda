@@ -21,6 +21,7 @@ const EXPORT_TABLES = [
   'readings',
   'movies',
   'projects',
+  'project_groups',
   'project_items',
 ] as const;
 

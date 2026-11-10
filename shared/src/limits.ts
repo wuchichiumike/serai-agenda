@@ -35,10 +35,6 @@ export const MAX_OPS_PER_CHANGE = 200;
 /** 月计划固定两个 Habit */
 export const HABIT_SLOTS = 2;
 
-/** 项目条目：3 组 × 5 个圆点 */
-export const PROJECT_ITEM_GRPS = 3;
-export const PROJECT_ITEM_IDX_PER_GRP = 5;
-
 /** 撤销合并窗口：同一 coalesceKey 距上次写入不超过该毫秒数时合并（docs/03 §4） */
 export const COALESCE_WINDOW_MS = 60_000;
 
