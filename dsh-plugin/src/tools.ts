@@ -250,7 +250,8 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
         const data = await client.post<ApplyOpsResponse>('/api/ops', body, exec.signal);
         let text = format.applyResult(data);
         if (forced) {
-          text += '\n\n（confirmWrites 已开启：以上是 dry run 预览。请向用户展示 preview，用户同意后用 dry_run=false 重新调用。）';
+          // D8：本配置下 body.dryRun 恒为 true，提示不得再指向 dry_run=false（同配置重试仍只预览）。
+          text += '\n\n（confirmWrites 已开启：本配置下所有调用一律强制 dry run，以上只是预览，未写入。请向用户展示 preview；如需写入请在关闭 confirmWrites 后重试。）';
         } else if (args.dry_run === true) {
           text += '\n\n（以上是 dry run 预览；确认无误后用 dry_run=false 正式写入。）';
         }
