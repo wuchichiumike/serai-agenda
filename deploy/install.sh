@@ -153,8 +153,9 @@ fi
 # ---------- 6. 日志轮转（docs/09 §7：需要 sudo，设为可选，提示用户自行执行） ----------
 say ""
 say "可选（日志轮转，需要 sudo，本脚本不代执行）："
-say "  sudo cp ${REPO}/deploy/newsyslog/serai-agenda.conf /etc/newsyslog.d/serai-agenda.conf"
-say "  （先把文件里的 <user> 替换为 ${USER}）"
+say "  1) 把 ${REPO}/deploy/newsyslog/serai-agenda.conf 里全部 <user> 替换为 ${USER}"
+say "  2) macOS newsyslog 只读 /etc/newsyslog.conf（不自动读 /etc/newsyslog.d），追加安装、勿重复追加："
+say "     sudo sh -c 'cat ${REPO}/deploy/newsyslog/serai-agenda.conf >> /etc/newsyslog.conf'"
 
 # ---------- 7. doctor（docs/09 §2.6） ----------
 say ""

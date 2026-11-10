@@ -5,7 +5,8 @@
  * getProject groups 视图 / summarize 文案 / scopes。
  * [Project-v3] 迁移 007：清历史 create 预插的空行（有文/有勾行保留、幂等）——保留在链里。
  * [Project-v4] 迁移 008：每组补齐 idx 0/1/2 空条目行（有文行不动、幂等）；
- * 007 清 → 008 补，净效果 = 每组恰好 3 行。
+ * 007 清空行 → 008 补齐基础行，净效果 = 每组至少含 idx 0/1/2 三行（历史 idx≥3
+ * 非空行保留，组内可 >3 行）。
  */
 
 import { mkdtempSync, readFileSync } from 'node:fs';
