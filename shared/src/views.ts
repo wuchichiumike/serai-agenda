@@ -204,6 +204,8 @@ export type ChangeBrief = {
 export type ChangeDetail = ChangeBrief & {
   ops: Op[];
   preview: OpPreview[];
+  /** [P1-4] 写前快照缺失/损坏或重放失败时为 true；preview 为已构造出的部分或空数组 */
+  previewUnavailable?: boolean;
 };
 
 /** 提案卡片的 diff 行（docs/03 §7） */

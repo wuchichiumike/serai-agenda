@@ -60,6 +60,8 @@ describe('P1-3 coalesce 返回与持久化 summary 一致', () => {
       [{ op: 'day.patch', date: D, summary: 'ab' }],
       webMeta({ coalesceKey: CK }),
     );
+    expect(c2.changeId).toBe(c1.changeId);
+    expect(c2.summary).toMatch(/^编辑 /);
     t.clock.advance(1000);
     const c3 = applyOps(
       t.ctx,
