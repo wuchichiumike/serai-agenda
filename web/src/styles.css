@@ -283,6 +283,10 @@ input, textarea { font: inherit; color: inherit; }
 .save-status.offline { color: var(--warm); }
 .save-status.error { color: var(--danger); }
 
+/* [MonthUx-sync] 需求③：保存失败 banner（offline 退避重试期固定顶部，回到 saved 自动隐藏） */
+.save-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 70; display: none; padding: 8px 14px; text-align: center; font-size: 13px; background: var(--warm-soft); color: var(--warm-deep); border-bottom: 1px solid var(--warm); }
+.save-banner.show { display: block; }
+
 .activity-row { display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid var(--line); padding: 8px 2px; font-size: 13px; }
 .activity-row:last-child { border-bottom: 0; }
 .activity-row time { font-family: var(--serif); color: var(--ink-3); font-size: 12px; flex: none; }

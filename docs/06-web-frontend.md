@@ -13,12 +13,13 @@ web/src/
 ├─ api.ts             # fetch 封装
 ├─ sync.ts            # 写入队列（防抖、合并、重试）
 ├─ store.ts           # 读缓存 + 乐观更新 + SSE 失效
+├─ refresh.ts         # [MonthUx-sync] SSE 失效 → 当前视图自动重渲染（需求④，docs 原缺）
 ├─ binding.ts         # data-bind 到 Op 的映射
 ├─ ghost.ts           # 空白占位行
 ├─ theme.ts           # [SolAudit-B][4896b31] 三主题运行时（见 §11，docs 原缺）
 ├─ i18n/{index.ts, zh.ts, zhtw.ts, ja.ts, ko.ts, en.ts, es.ts, fr.ts}   # [SolAudit-B] 七语言目录（见 §12，docs 原缺）
-├─ ui/{icons.ts, widgets.ts, toast.ts, status.ts, skeleton.ts,
-│      confirm.ts, mcalendar.ts, mobile.ts, projstate.ts}               # [SolAudit-B] 后四个为改版新增（确认 sheet / 月历选择器 / 移动外壳 / 项目页本地态），docs 原缺
+├─ ui/{icons.ts, widgets.ts, toast.ts, status.ts, savebanner.ts, skeleton.ts,
+│      confirm.ts, mcalendar.ts, mobile.ts, projstate.ts}               # [SolAudit-B] 后四个为改版新增（确认 sheet / 月历选择器 / 移动外壳 / 项目页本地态），docs 原缺；[MonthUx-sync] savebanner 为保存失败 banner（需求③）
 ├─ views/{day.ts, month.ts, project.ts, yearly.ts, cards.ts, review.ts, calendar.ts,
 │         settings.ts}                                                  # [SolAudit-B] settings 为 i18n/主题设置页，docs 原缺
 ├─ panels/{chat.ts, activity.ts}
@@ -101,7 +102,8 @@ export function connectEvents(): void
 ```
 - 缓存键就是 scope 字符串（00 §术语）。同一个 scope 的并发请求会去重。
 - `connectEvents`：用 `new EventSource('api/events')`（相对路径）。收到 change 事件时，如果 `changeId` 在 `sync.ownChanges` 里，就跳过（避免把正在输入的内容覆盖掉），否则调用 `invalidate(scopes)`。断线后 3 秒重连。
-- 重新渲染时**保留焦点**：记下 `document.activeElement` 的 `data-bind` 和光标位置，渲染完恢复。当前正在聚焦的输入框，如果它的 scope 被别的来源改了，不打断输入，而是在旁边显示一个「有新的修改，点击刷新」的小提示。
+- 重新渲染时**保留焦点**：记下 `document.activeElement` 的 `data-bind` 和光标位置，渲染完恢复。
+- **多设备自动刷新（[MonthUx-sync] 需求④）**：SSE change → `invalidate(scopes)` 后当前视图自动重渲染（`refresh.ts makeInvalidateHandler`，main.ts 注册到 `store.onInvalidate`）。焦点在被失效 scope 的输入框内时，先等 `sync.flush()` 把未落库编辑发出再重渲染，不丢正在输入的内容（焦点/光标由 captureFocus/restoreFocus 恢复）。原聚焦输入框旁的「有新的修改」手动刷新小提示与 `shell.staleHint` 键已删除，不提供任何手动刷新入口。
 
 ## 4. 控件到 Op 的映射（`binding.ts`）
 
@@ -197,13 +199,14 @@ export function mount(onSuccess: () => void): void
 ## 9. 状态与内嵌
 
 - `ui/status.ts`：顶栏右侧显示保存状态，对应 sync 的四种状态：「已保存」「保存中…」「离线，稍后重试」「保存失败」。
+- `ui/savebanner.ts`（[MonthUx-sync] 需求③）：sync 状态进入 `offline`（网络失败、指数退避自动重试期）时，页面顶部固定 banner「未能保存，正在自动重试…」（`status.offlineBanner`，七目录）；回到 `saved` 自动隐藏。4xx 的既有 toast + 回滚行为不变，不弹 banner。boot 时 `savebanner.mount()`（main.ts，status.mount 之后）。
 - `embed.ts`：`detect()` 判断 `window.top !== window` 或 URL 带 `?embed=1`。内嵌模式下隐藏左侧导航的品牌区和「退出登录」，并把 chat 面板默认收起。dsh 插件的面板会用到这个模式（08 §6）。
 
 ## 10. 需要追加的 CSS
 
 在 prototype 样式的末尾追加，配色和圆角只用已有的 CSS 变量：
 
-`.login-wrap`、`.save-status`（以及 `.saving`、`.offline`、`.error` 三个修饰类）、`.activity-row`、`.src-badge`（以及 web / web-agent / dsh / api / undo 修饰类）、`.skeleton`（shimmer 动画）、`.proposal.stale`、`.stale-hint`、`body.embed`（隐藏 `.brand`）。
+`.login-wrap`、`.save-status`（以及 `.saving`、`.offline`、`.error` 三个修饰类）、`.activity-row`、`.src-badge`（以及 web / web-agent / dsh / api / undo 修饰类）、`.skeleton`（shimmer 动画）、`.proposal.stale`、`.stale-hint`（现仅 chat 提案过期提示使用；[MonthUx-sync] 输入框刷新提示已删除）、`body.embed`（隐藏 `.brand`）。[MonthUx-sync] 追加 `.save-banner`（+`.show`，offline 保存失败 banner，只用已有主题变量）。
 
 （[SolAudit-B] 2026-11-10 逐条核对：以上选择器全部在位（styles.css 274–307 行），本清单与代码一致，无失效项。后续新增的主题/移动端选择器见 §11/§13。）
 

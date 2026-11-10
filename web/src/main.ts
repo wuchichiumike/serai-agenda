@@ -17,9 +17,12 @@ import * as embed from './embed.js';
 import * as login from './login.js';
 import * as activity from './panels/activity.js';
 import * as chat from './panels/chat.js';
+import { makeInvalidateHandler } from './refresh.js';
 import * as router from './router.js';
 import * as store from './store.js';
+import * as sync from './sync.js';
 import * as status from './ui/status.js';
+import * as savebanner from './ui/savebanner.js';
 import { viewSkeleton } from './ui/skeleton.js';
 import * as mobile from './ui/mobile.js';
 import * as mcalendar from './ui/mcalendar.js';
@@ -228,20 +231,6 @@ function restoreFocus(root: HTMLElement, f: FocusInfo | null): void {
   } catch {
     /* date 等类型不支持 selection */
   }
-}
-
-function showStaleHint(el: HTMLElement): void {
-  const parent = el.parentElement;
-  if (!parent || parent.querySelector('.stale-hint')) return;
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'stale-hint';
-  b.textContent = t('shell.staleHint');
-  b.addEventListener('click', () => {
-    b.remove();
-    void renderRoute(router.currentRoute());
-  });
-  parent.appendChild(b);
 }
 
 function affectsRoute(r: router.Route, scopes: string[]): boolean {
@@ -547,18 +536,20 @@ function mountShell(): void {
     }
     void renderRoute(router.currentRoute(), true);
   });
-  store.onInvalidate((scopes) => {
-    const act = document.activeElement;
-    const focusScope =
-      act instanceof HTMLElement ? (act.dataset.scope ?? null) : null;
-    if (focusScope && scopes.includes(focusScope)) {
-      // 正在输入的框：不打断输入，旁边显示「有新的修改，点击刷新」
-      if (act instanceof HTMLElement) showStaleHint(act);
-      return;
-    }
-    if (affectsRoute(router.currentRoute(), scopes))
-      void renderRoute(router.currentRoute());
-  });
+  // [MonthUx-sync] 需求④：SSE 失效 → 当前视图自动重渲染；焦点在被失效 scope 的
+  // 输入框内时先 sync.flush() 落库再重渲染（不丢未保存输入，无手动刷新提示）
+  store.onInvalidate(
+    makeInvalidateHandler({
+      currentRoute: () => router.currentRoute(),
+      renderRoute: (r) => void renderRoute(r),
+      flush: () => sync.flush(),
+      focusedScope: () => {
+        const act = document.activeElement;
+        return act instanceof HTMLElement ? (act.dataset.scope ?? null) : null;
+      },
+      affectsRoute,
+    }),
+  );
   // 语言切换：外壳静态文案 + 当前视图 + 聊天面板立即重渲染
   onLangChange(() => {
     localizeShell();
@@ -593,6 +584,7 @@ async function boot(): Promise<void> {
   store.connectEvents();
   chat.mount();
   status.mount();
+  savebanner.mount(); // [MonthUx-sync] 需求③：offline 保存失败 banner
 }
 
 if (typeof window !== 'undefined') {

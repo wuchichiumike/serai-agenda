@@ -36,7 +36,6 @@ export const en: Catalog<typeof zh> = {
   'shell.more.activitySub': 'Change history & undo',
   'shell.more.settings': 'Settings',
   'shell.more.settingsSub': 'Language & preferences',
-  'shell.staleHint': 'New changes — tap to refresh',
   'shell.todayMobile': 'Today',
   'shell.thisMonthMobile': 'This Month',
   'shell.thisYearMobile': 'This Year',
@@ -322,6 +321,7 @@ export const en: Catalog<typeof zh> = {
   'status.saving': 'Saving…',
   'status.offline': 'Offline, retrying',
   'status.error': 'Save failed',
+  'status.offlineBanner': 'Couldn’t save — retrying automatically…',
 
   /* —— toast / confirm —— */
   'toast.undone': 'Undone',

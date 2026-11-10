@@ -37,7 +37,6 @@ export const zh = {
   'shell.more.activitySub': '变更历史与撤销',
   'shell.more.settings': '设置',
   'shell.more.settingsSub': '语言与偏好',
-  'shell.staleHint': '有新的修改，点击刷新',
   'shell.todayMobile': '今天',
   'shell.thisMonthMobile': '本月',
   'shell.thisYearMobile': '今年',
@@ -322,6 +321,7 @@ export const zh = {
   'status.saving': '保存中…',
   'status.offline': '离线，稍后重试',
   'status.error': '保存失败',
+  'status.offlineBanner': '未能保存，正在自动重试…',
 
   /* —— toast / confirm —— */
   'toast.undone': '已撤销',
