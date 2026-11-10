@@ -21,6 +21,8 @@ export const handlers: { [K in Op['op']]: OpHandler<Extract<Op, { op: K }>> } = 
   'todo.move': month.todoMove,
   'habit.patch': month.habitPatch,
   'habit.check': month.habitCheck,
+  'habit.add': month.habitAdd,
+  'habit.delete': month.habitDelete,
   'year.patch': year.yearPatch,
   'list.add': year.listAdd,
   'list.patch': year.listPatch,

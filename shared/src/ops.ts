@@ -19,6 +19,7 @@ import {
   LEN_SHORT,
   MAX_OPS_PER_CHANGE,
   RATE_MAX,
+  HABIT_IDX_MAX,
   YEAR_MAX,
   YEAR_MIN,
 } from './limits.js';
@@ -150,7 +151,8 @@ export const HabitPatchSchema = z
   .strictObject({
     op: z.literal('habit.patch'),
     month: MonthStr,
-    idx: z.union([z.literal(0), z.literal(1)]),
+    /** [MonthUx] 卡片槽位放宽为 0..HABIT_IDX_MAX（0..3） */
+    idx: z.int().min(0).max(HABIT_IDX_MAX),
     name: ShortText.optional(),
   })
   .refine(nonEmptyPatch(['op', 'month', 'idx']), emptyPatchMsg);
@@ -158,10 +160,29 @@ export const HabitPatchSchema = z
 export const HabitCheckSchema = z.strictObject({
   op: z.literal('habit.check'),
   month: MonthStr,
-  idx: z.union([z.literal(0), z.literal(1)]),
+  /** [MonthUx] 卡片槽位放宽为 0..HABIT_IDX_MAX（0..3） */
+  idx: z.int().min(0).max(HABIT_IDX_MAX),
   /** ∈ [1, 当月天数]（当月天数由服务端在 applyOne 校验） */
   day: z.int().min(1).max(31),
   checked: Bool,
+});
+
+/**
+ * [MonthUx] 新增习惯卡片：服务端 append idx=max+1（after=null 插最前、
+ * after=n 插在第 n 张之后，其后卡片整体后移），上限 HABIT_MAX_CARDS 张（超限报错）。
+ */
+export const HabitAddSchema = z.strictObject({
+  op: z.literal('habit.add'),
+  month: MonthStr,
+  name: ShortText.optional(),
+  after: z.union([z.int().min(0).max(HABIT_IDX_MAX), z.null()]).optional(),
+});
+
+/** [MonthUx] 删除习惯卡片：删 (month, idx) 真实行，不重排（允许空洞，UI 按 idx 升序渲染） */
+export const HabitDeleteSchema = z.strictObject({
+  op: z.literal('habit.delete'),
+  month: MonthStr,
+  idx: z.int().min(0).max(HABIT_IDX_MAX),
 });
 
 // —— 年度 ——
@@ -363,6 +384,8 @@ export const OpSchema = z.discriminatedUnion('op', [
   TodoMoveSchema,
   HabitPatchSchema,
   HabitCheckSchema,
+  HabitAddSchema,
+  HabitDeleteSchema,
   YearPatchSchema,
   ListAddSchema,
   ListPatchSchema,

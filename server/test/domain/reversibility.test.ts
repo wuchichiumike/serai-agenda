@@ -64,17 +64,21 @@ function genOp(r: () => number, w: World): Op {
     {
       op: 'habit.patch',
       month: pick(r, MONTHS),
-      idx: int(r, 0, 1) as 0 | 1,
+      idx: int(r, 0, 1), // 主靶种子槽位（idx2/3 的 0..3 放宽由 month-seed-habits 专项覆盖）
       name: `习惯${w.n}`,
     },
     {
       op: 'habit.check',
       month: pick(r, MONTHS),
-      idx: int(r, 0, 1) as 0 | 1,
+      idx: int(r, 0, 1),
       day: int(r, 1, 28),
       checked: r() > 0.5,
     },
     { op: 'year.patch', year: 2026, planRate: int(r, 0, 5), notes: `点阵${w.n}` },
+    // [MonthUx 需求⑤] 新 Op：满 4 张后 add 抛 ValidationError、delete 缺行抛 NotFound，
+    // 均由 roundTrip 的「业务错误回滚 → 跳过」路径吸收
+    { op: 'habit.add', month: pick(r, MONTHS), name: `习惯${w.n}` },
+    { op: 'habit.delete', month: '2026-11', idx: 0 },
     {
       op: 'project.create',
       title: `项目${w.n}`,

@@ -32,8 +32,13 @@ export const CALENDAR_YEARS: readonly number[] = [2026, 2027, 2028];
 /** 单次 applyOps 最多包含的 Op 数 */
 export const MAX_OPS_PER_CHANGE = 200;
 
-/** 月计划固定两个 Habit */
-export const HABIT_SLOTS = 2;
+/** [MonthUx] 月计划 Habit 卡片上限 4 张（idx 0..HABIT_IDX_MAX）；读取层无真实行时合成 1 张默认 */
+export const HABIT_MAX_CARDS = 4;
+/** habit.* Op 的 idx 上限（HABIT_MAX_CARDS - 1） */
+export const HABIT_IDX_MAX = HABIT_MAX_CARDS - 1;
+
+/** [MonthUx] 月计划 TO DO 真实行数下限：服务端读取月视图时幂等物化补到此数（docs/03 §2） */
+export const TODO_SEED_MIN = 3;
 
 /** 撤销合并窗口：同一 coalesceKey 距上次写入不超过该毫秒数时合并（docs/03 §4） */
 export const COALESCE_WINDOW_MS = 60_000;

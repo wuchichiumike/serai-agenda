@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addDays, todayYmd, weekdayName } from '@serai-agenda/shared';
 import { AgendaClient } from '../src/agenda-client.js';
 import type { Config } from '../src/config.js';
 import { registerAgendaTools } from '../src/tools.js';
@@ -102,6 +103,12 @@ function makeToolRunner(client: AgendaClient) {
   };
 }
 
+// [MonthUx-TestFix] 原固定写 '2026-11-12' 并断言预览「（后天）」：仅当运行日 =
+// 2026-11-10 成立（基线 dea1a56 于 2026-11-11 零点后必炸，非本迭代改动引入）。
+// 改为动态取服务端「今天」（TZ_NAME=Asia/Shanghai）+2 天，「后天」相对日断言意图不变。
+const TARGET = addDays(todayYmd(Date.now(), 'Asia/Shanghai'), 2)!;
+const TARGET_LABEL = `${Number(TARGET.slice(5, 7))}/${Number(TARGET.slice(8, 10))} 周${weekdayName(TARGET)}`;
+
 describe('dsh-plugin ↔ agenda-server 闭环', () => {
   it('token → apply → source=dsh → 读取 → undo', async () => {
     const client = makeClient();
@@ -113,20 +120,20 @@ describe('dsh-plugin ↔ agenda-server 闭环', () => {
 
     // 2. 写入
     const applyText = await run('agenda_apply', {
-      ops: [{ op: 'slot.set', date: '2026-11-12', hour: 9, text: '插件集成测试：晨跑' }],
+      ops: [{ op: 'slot.set', date: TARGET, hour: 9, text: '插件集成测试：晨跑' }],
     });
     // [DefectFix-DG3G7 · D7] applyResult 不再输出「已写入：{summary}」背书；
     // 成功证据 = preview 逐条事实行 + change_id，摘要降为参考行。
-    expect(applyText).toContain('[新增] 11/12 周四（后天） 9:00：插件集成测试：晨跑');
+    expect(applyText).toContain(`[新增] ${TARGET_LABEL}（后天） 9:00：插件集成测试：晨跑`);
     expect(applyText).toContain('参考摘要');
     expect(applyText).not.toContain('已写入');
     const changeId = /change_id=([\w-]+)/.exec(applyText)?.[1];
     expect(changeId).toBeTruthy();
 
     // 3. 读取确认
-    const daysText = await run('agenda_get_days', { from: '2026-11-12' });
+    const daysText = await run('agenda_get_days', { from: TARGET });
     expect(daysText).toContain('插件集成测试：晨跑');
-    const detail = await run('agenda_get_day_detail', { date: '2026-11-12' });
+    const detail = await run('agenda_get_day_detail', { date: TARGET });
     expect(detail).toContain('09:00');
 
     // 4. change source 必须是 dsh
@@ -141,7 +148,7 @@ describe('dsh-plugin ↔ agenda-server 闭环', () => {
     expect(recent).toContain('本会话（dsh）的改动');
     const undoText = await run('agenda_undo', { change_id: changeId! });
     expect(undoText).toContain('已撤销');
-    const after = await run('agenda_get_days', { from: '2026-11-12' });
+    const after = await run('agenda_get_days', { from: TARGET });
     expect(after).toContain('（无）');
   });
 

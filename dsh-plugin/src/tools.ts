@@ -28,7 +28,7 @@ import type { Config } from './config.js';
 import * as format from './format.js';
 import { getQuickref, getStalenessNote } from './schema-sync.js';
 
-/** 32 种 Op 的速查表（字段与 shared/ops.ts 的 zod schema 一致，docs/03 §1 + docs/PROJECT-REDESIGN 二期增补）。 */
+/** 34 种 Op 的速查表（字段与 shared/ops.ts 的 zod schema 一致，docs/03 §1 + docs/PROJECT-REDESIGN 二期增补 + [MonthUx] habit.add/delete）。 */
 export const OP_QUICKREF = `Op 速查表（ops 数组每一项形如 { "op": "...", ... }）：
 - slot.set: date, hour(5-24), text            设置某小时格子（规范化后为空 = 删除）
 - slot.clear: date, hour                       清空格子
@@ -38,7 +38,8 @@ export const OP_QUICKREF = `Op 速查表（ops 数组每一项形如 { "op": "..
 - todo.add: month, text, id?, done?, after?(id|null=最前|缺省=末尾)
 - todo.patch: id, text?/done?/month?           todo.delete: id
 - todo.move: id, after(id|null)
-- habit.patch: month, idx(0|1), name?          habit.check: month, idx, day(1-31), checked
+- habit.patch: month, idx(0-3), name?          habit.check: month, idx, day(1-31), checked
+- habit.add: month, name?, after?(0-3|null)    habit.delete: month, idx
 - year.patch: year, planRate?, notes?, sentence?, moments?, momentsRate?
 - list.add: year, list(wish|travel|shopping), text?, city?(travel), done?, id?, after?
 - list.patch: id, text?/city?/done?            list.delete: id    list.move: id, after

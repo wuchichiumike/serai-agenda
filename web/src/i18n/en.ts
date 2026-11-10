@@ -120,6 +120,8 @@ export const en: Catalog<typeof zh> = {
   'month.todoList': 'TO DO LIST',
   'month.habitPh': 'Habit name',
   'month.habitCount': 'Checked in {n} / {d} days',
+  'month.habitAdd': '＋ Add habit',
+  'month.habitRemove': 'Remove habit',
   'month.weekdayPrefix': '',
   'month.money': 'In & Out',
   'month.income': 'Income',

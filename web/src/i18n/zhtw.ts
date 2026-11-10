@@ -109,6 +109,8 @@ export const zhtw: Catalog<typeof zh> = {
   'month.todoList': 'TO DO LIST',
   'month.habitPh': '習慣名稱',
   'month.habitCount': '已打卡 {n} / {d} 天',
+  'month.habitAdd': '＋ 新增習慣',
+  'month.habitRemove': '刪除習慣',
   'month.weekdayPrefix': '星期',
   'month.money': '碎銀幾兩',
   'month.income': '總收入',

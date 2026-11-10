@@ -14,8 +14,9 @@ import {
 import type { AppCtx } from '../ctx.js';
 import { AppError } from '../errors.js';
 import { requireAuth } from '../http/guards.js';
+import { tx } from '../db/tx.js';
 import { getDayView, getDayBriefs } from '../query/day.js';
-import { getMonthView } from '../query/month.js';
+import { getMonthView, seedMonthOnRead } from '../query/month.js';
 import { getYearView } from '../query/year.js';
 import { listProjects, getProject } from '../query/project.js';
 import { getCalendarMarks } from '../query/calendar.js';
@@ -56,6 +57,8 @@ export function registerReadRoutes(app: FastifyInstance, ctx: AppCtx): void {
   app.get('/api/months/:month', auth, (req: FastifyRequest) => {
     const { month } = req.params as { month: string };
     if (!isValidMonth(month)) throw new AppError('ValidationError', 'month 不是合法的 YYYY-MM');
+    // [MonthUx 需求①] 读取时幂等物化 3 条真实 TO DO 空行（见 query/month.ts 注释）
+    tx(ctx.db, () => seedMonthOnRead(ctx.db, month, ctx.clock.now()));
     return getMonthView(ctx.db, month);
   });
 

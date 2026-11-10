@@ -4,7 +4,7 @@
 
 ## 1. Op 列表
 
-字段后面的 `?` 表示 patch 时可省略。所有字符串都受 `02 §2` 的长度约束。清单共 **32 个 Op**（原 26 个 + [Project-v2/v4] 新增 6 个项目 Op）。  <!-- [SolAudit-A 2026-11-10] -->
+字段后面的 `?` 表示 patch 时可省略。所有字符串都受 `02 §2` 的长度约束。清单共 **34 个 Op**（原 26 个 + [Project-v2/v4] 新增 6 个项目 Op + [MonthUx 需求⑤] `habit.add`/`habit.delete` 2 个）。  <!-- [SolAudit-A 2026-11-10] -->
 
 ```ts
 type Op =
@@ -22,8 +22,10 @@ type Op =
   | { op: 'todo.patch';  id: string; text?: string; done?: boolean; month?: string }
   | { op: 'todo.delete'; id: string }
   | { op: 'todo.move';   id: string; after: string | null }                 // 移到某条之后；null = 移到最前
-  | { op: 'habit.patch'; month: string; idx: 0 | 1; name?: string }
-  | { op: 'habit.check'; month: string; idx: 0 | 1; day: number; checked: boolean }
+  | { op: 'habit.patch'; month: string; idx: 0..3; name?: string }        // [MonthUx] 槽位放宽（原 0|1）
+  | { op: 'habit.check'; month: string; idx: 0..3; day: number; checked: boolean }
+  | { op: 'habit.add';   month: string; name?: string; after?: number | null } // [MonthUx⑤] append idx=max+1；null 插最前；n 插第 n 张后；上限 4 张
+  | { op: 'habit.delete'; month: string; idx: 0..3 }                       // [MonthUx⑤] 删卡不重排（允许空洞）
   // —— 年度 ——
   | { op: 'year.patch'; year: number; planRate?: number; notes?: string;
       sentence?: string; moments?: string; momentsRate?: number }
@@ -77,8 +79,10 @@ zod 层面的约束：
 | `month.patch` | `months:m` | upsert |
 | `todo.add` | `todos:id` | `position` 由 `after` 计算（见 §5）。id 已存在：`Conflict` |
 | `todo.patch` / `.delete` / `.move` | `todos:id` | id 不存在：`NotFound` |
-| `habit.patch` | `habits:m/i` | upsert |
+| `habit.patch` | `habits:m/i` | upsert；`i` ∈ [MonthUx] 0..3 |
 | `habit.check` | `habits:m/i` | upsert；`day` 必须 ∈ [1, 当月天数]；从 `checked` 集合里加入或移除这一天 |
+| `habit.add` | `habits:m/new` + 移位卡 | [MonthUx 需求⑤] 插入新卡，插入点及其后卡整体 +1（移位键全部进写前快照，undo 完整可逆）；满 4 张：`ValidationError`；`after` 指向不存在的卡：`NotFound` |
+| `habit.delete` | `habits:m/i` | [MonthUx 需求⑤] 物理删行，不重排；行不存在：`NotFound` |
 | `year.patch` | `years:y` | upsert |
 | `list.*` / `reading.*` / `movie.*` | 对应实体 | 和 todo 相同 |
 | `project.create` | `projects:id` + 3 个 `project_groups:id/g` + 9 个 `project_items:id/g/i` | 插入项目行 + 3 组 + 每组 3 条空条目（[Project-v4] 6a1e630 恢复实项基线；原 15 个空条目 3×5 已随 v2 组模型放开废止）。`position` 取 max+1 |

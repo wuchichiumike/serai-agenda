@@ -2,7 +2,7 @@
  * [DefectFix-DG5G6] G5-3 · 运行时 JSON Schema 的 additionalProperties 实际输出。
  * sol-D D1-f：不能断言「改 strict 才新增 additionalProperties:false」，
  * 须在锁定依赖版本下验证实际生成结果。本文件钉 OpsSchema 的 JSON Schema
- * 输出与 strict 运行时语义一致：32 个 discriminatedUnion 分支逐一
+ * 输出与 strict 运行时语义一致：34 个 discriminatedUnion 分支逐一
  * additionalProperties:false，电影分支保持 released(string) 分工、无 release。
  */
 
@@ -39,7 +39,7 @@ describe('OpsSchema JSON Schema（z.toJSONSchema 实际输出，D1-f）', () => 
   });
 
   it('32 个 Op 分支全部 additionalProperties:false（与 strict 运行时语义一致）', () => {
-    expect(members).toHaveLength(32);
+    expect(members).toHaveLength(34);
     for (const m of members) {
       const kind = String(m.properties?.op?.const);
       expect(m.type, kind).toBe('object');
@@ -50,7 +50,7 @@ describe('OpsSchema JSON Schema（z.toJSONSchema 实际输出，D1-f）', () => 
   it('对照 OpSchema 顶层导出：同样逐分支 false，无漏网成员', () => {
     const single = z.toJSONSchema(OpSchema) as { oneOf?: SchemaMember[]; anyOf?: SchemaMember[] };
     const sm = (single.oneOf ?? single.anyOf ?? []) as SchemaMember[];
-    expect(sm).toHaveLength(32);
+    expect(sm).toHaveLength(34);
     expect(sm.every((m) => m.additionalProperties === false)).toBe(true);
   });
 
@@ -59,7 +59,7 @@ describe('OpsSchema JSON Schema（z.toJSONSchema 实际输出，D1-f）', () => 
     // （输出已剥离未知键），input 模式才不带——防 strict 回退必须钉 input 侧
     const inp = z.toJSONSchema(OpsSchema, { io: 'input' }) as typeof opsJson;
     const im = (inp.items.oneOf ?? inp.items.anyOf ?? []) as SchemaMember[];
-    expect(im).toHaveLength(32);
+    expect(im).toHaveLength(34);
     for (const m of im) {
       const kind = String(m.properties?.op?.const);
       expect(m.additionalProperties, `${kind} input 侧应拒绝额外键`).toBe(false);

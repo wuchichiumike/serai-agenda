@@ -23,7 +23,7 @@ import { MAX_OPS_PER_CHANGE } from './limits.js';
 export type OpsSchemaResponse = {
   /** schema 规范化 JSON 的 sha256 前 16 位 */
   version: string;
-  /** Op 分支数（当前 32） */
+  /** Op 分支数（当前 34） */
   opCount: number;
   /** z.toJSONSchema(OpsSchema) */
   schema: Record<string, unknown>;

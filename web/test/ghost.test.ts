@@ -12,7 +12,7 @@ type Row = { id: string; text: string; done: boolean; ghost?: true };
 describe('withGhosts', () => {
   it('空列表补到 GHOST_MIN 行；真实行在前', () => {
     const real: Row[] = [{ id: 'a', text: '交报告', done: false }];
-    const out = withGhosts(real, GHOST_MIN.todo, () => ({
+    const out = withGhosts(real, GHOST_MIN.wish, () => ({
       id: ghostId('todo:2026-11', 1),
       text: '',
       done: false,
@@ -31,9 +31,8 @@ describe('withGhosts', () => {
     expect(ghostId(k, 7)).not.toBe(first);
   });
 
-  it('GHOST_MIN 与 docs/06 §5 一致（[UI-tweak] 电影与三清单初始占位下调为 3）', () => {
+  it('GHOST_MIN 与 docs/06 §5 一致（[UI-tweak] 电影与三清单初始占位下调为 3；[MonthUx 需求①] todo 改服务端真实行后无 todo 键）', () => {
     expect(GHOST_MIN).toEqual({
-      todo: 3,
       wish: 3,
       travel: 3,
       shopping: 3,

@@ -161,6 +161,10 @@ input, textarea { font: inherit; color: inherit; }
 .habit-dots { display: grid; grid-template-columns: repeat(16, 1fr); gap: 5px; margin-top: 10px; }
 .habit-dots button { aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--dot); background: none; font-size: 8px; color: var(--ink-3); padding: 0; }
 .habit-dots button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* [MonthUx 需求⑤] 习惯卡片：删除入口悬停显现（与 .todo .x 同款），添加按钮横跨网格 */
+.habit-remove { border: 0; background: none; color: var(--ink-3); visibility: hidden; font-size: 13px; padding: 0 4px; }
+.sheet:hover > .sheet-title .habit-remove, .habit-remove:focus-visible { visibility: visible; }
+.habit-add { grid-column: 1 / -1; align-self: start; }
 .money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .money label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-3); gap: 3px; }
 .money input { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid var(--line); background: none; outline: none; font-size: 16px; padding: 2px 0; font-family: var(--serif); }
@@ -478,6 +482,10 @@ body.embed .logout-btn { display: none; }
   .habit-dots { grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
   .habit-dots button { font-size: 12px; color: var(--ink-3); }
   .habit-dots button.today { border-color: var(--warm); border-width: 1.5px; }
+  /* [MonthUx 需求⑤] 手机版：删除入口常显（触屏无 hover），36px 热区同 .todo .x */
+  .habit-remove { visibility: visible; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; }
+  .habit-remove:active { color: var(--danger); background: var(--danger-soft); }
+  .habit-add { min-height: 44px; width: 100%; }
   .progress { height: 6px; background: var(--hover-2); border-radius: 3px; overflow: hidden; margin-top: 10px; }
   .progress i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
   .money { gap: 12px 16px; }

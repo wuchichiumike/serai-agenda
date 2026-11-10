@@ -121,6 +121,8 @@ export const zh = {
   'month.todoList': 'TO DO LIST',
   'month.habitPh': '习惯名称',
   'month.habitCount': '已打卡 {n} / {d} 天',
+  'month.habitAdd': '＋ 添加习惯',
+  'month.habitRemove': '删除习惯',
   'month.weekdayPrefix': '星期',
   'month.money': '碎银几两',
   'month.income': '总收入',

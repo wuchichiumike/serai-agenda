@@ -13,7 +13,7 @@ function bad(op: unknown) {
   expect(OpSchema.safeParse(op).success).toBe(false);
 }
 
-describe('Op schema — happy paths (all 32 kinds)', () => {
+describe('Op schema — happy paths (all 34 kinds)', () => {
   it('slot ops', () => {
     ok({ op: 'slot.set', date: '2026-11-09', hour: 15, text: '和导师开会' });
     ok({ op: 'slot.set', date: '2026-11-09', hour: 5, text: '' }); // 空 = 删除
@@ -41,6 +41,13 @@ describe('Op schema — happy paths (all 32 kinds)', () => {
   it('habit ops', () => {
     ok({ op: 'habit.patch', month: '2026-11', idx: 1, name: '健身' });
     ok({ op: 'habit.check', month: '2026-11', idx: 0, day: 31, checked: true });
+    // [MonthUx 需求⑤] 槽位放宽 0..3 + 新 Op
+    ok({ op: 'habit.patch', month: '2026-11', idx: 3, name: '早睡' });
+    ok({ op: 'habit.check', month: '2026-11', idx: 3, day: 1, checked: false });
+    ok({ op: 'habit.add', month: '2026-11' });
+    ok({ op: 'habit.add', month: '2026-11', name: '阅读', after: null });
+    ok({ op: 'habit.add', month: '2026-11', after: 2 });
+    ok({ op: 'habit.delete', month: '2026-11', idx: 2 });
   });
   it('year ops', () => {
     ok({ op: 'year.patch', year: 2026, planRate: 4, notes: '点阵区' });
@@ -86,7 +93,9 @@ describe('Op schema — validation rules (03 §1)', () => {
     bad({ op: 'month.patch', month: '2026-11', rate: 6 });
     bad({ op: 'day.patch', date: '2026-11-09', mood: 5 });
     bad({ op: 'habit.check', month: '2026-11', idx: 0, day: 0, checked: true });
-    bad({ op: 'habit.patch', month: '2026-11', idx: 2, name: 'x' });
+    bad({ op: 'habit.patch', month: '2026-11', idx: 4, name: 'x' });
+    bad({ op: 'habit.add', month: '2026-11', after: 4 });
+    bad({ op: 'habit.delete', month: '2026-11', idx: -1 });
     bad({ op: 'project.patch', id: UUID_A, weekMask: 128 });
   });
   it('rejects empty patches', () => {
@@ -160,7 +169,7 @@ describe('Op schema — validation rules (03 §1)', () => {
   });
 });
 
-// —— D1/G1：32 个 Op 分支全量 strict（未知键 400，终结静默丢弃）——
+// —— D1/G1：34 个 Op 分支全量 strict（未知键 400，终结静默丢弃）——
 
 function unrecognizedKeysOf(error: ZodError): string[] {
   return error.issues
@@ -223,7 +232,7 @@ describe('Op schema — strict: 未知键整体拒绝（D1/D4/D5）', () => {
     if (!r.success) expect(unrecognizedKeysOf(r.error)).not.toContain('released');
   });
 
-  it('D1 全量：32 个 Op 分支逐一验证额外键被拒', () => {
+  it('D1 全量：34 个 Op 分支逐一验证额外键被拒', () => {
     const samples: Record<string, object> = {
       'slot.set': { op: 'slot.set', date: '2026-11-09', hour: 9, text: 'x' },
       'slot.clear': { op: 'slot.clear', date: '2026-11-09', hour: 9 },
@@ -236,6 +245,8 @@ describe('Op schema — strict: 未知键整体拒绝（D1/D4/D5）', () => {
       'todo.move': { op: 'todo.move', id: UUID_A, after: null },
       'habit.patch': { op: 'habit.patch', month: '2026-11', idx: 0, name: 'x' },
       'habit.check': { op: 'habit.check', month: '2026-11', idx: 0, day: 1, checked: true },
+      'habit.add': { op: 'habit.add', month: '2026-11', name: 'x' },
+      'habit.delete': { op: 'habit.delete', month: '2026-11', idx: 0 },
       'year.patch': { op: 'year.patch', year: 2026, notes: 'x' },
       'list.add': { op: 'list.add', year: 2026, list: 'wish', text: 'x' },
       'list.patch': { op: 'list.patch', id: UUID_A, text: 'x' },
@@ -258,7 +269,7 @@ describe('Op schema — strict: 未知键整体拒绝（D1/D4/D5）', () => {
       'project.item.add': { op: 'project.item.add', projectId: UUID_A, grp: 0, text: 'x' },
       'project.item.remove': { op: 'project.item.remove', projectId: UUID_A, grp: 0, idx: 0 },
     };
-    expect(Object.keys(samples)).toHaveLength(32);
+    expect(Object.keys(samples)).toHaveLength(34);
     for (const [kind, base] of Object.entries(samples)) {
       ok(base); // 对照：合法样本本身通过
       const r = OpSchema.safeParse({ ...base, __extra: 1 });

@@ -17,7 +17,8 @@ export type Todo = {
 
 export type Habit = {
   month: string;
-  idx: 0 | 1;
+  /** [MonthUx] 卡片槽位 0..3（HABIT_IDX_MAX）；删卡允许空洞 */
+  idx: number;
   name: string;
   /** 勾选的日（1..31），去重升序 */
   checked: number[];
@@ -104,8 +105,9 @@ export type MonthView = {
   month: string; // YYYY-MM
   rate: number;
   money: MonthMoney;
-  todos: Todo[]; // 按 position 升序
-  habits: [Habit, Habit];
+  todos: Todo[]; // 按 position 升序（[MonthUx] 服务端读取时物化至少 3 条真实行，不再前端补虚）
+  /** [MonthUx] 真实习惯卡片（按 idx 升序，允许空洞）；无真实行时读取层合成 1 张 idx0 默认卡 */
+  habits: Habit[];
   /** 覆盖 42 格网格（周日起始）完整区间的日数据，按日期升序 */
   days: DayBrief[];
 };

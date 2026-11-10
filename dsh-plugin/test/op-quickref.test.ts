@@ -156,10 +156,10 @@ function cloneRef(ops: QuickrefOp[]): QuickrefOp[] {
 }
 
 describe('OP_QUICKREF 与 shared/ops.ts schema 全等', () => {
-  it('schema 侧：32 个 Op 判别值且无重复', () => {
+  it('schema 侧：34 个 Op 判别值且无重复', () => {
     const names = schemaOps.map((o) => o.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toHaveLength(32);
+    expect(names).toHaveLength(34);
   });
 
   it('速查表 Op 名集合 === schema Op 判别值集合（不缺、不多、不重复）', () => {

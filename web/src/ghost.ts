@@ -5,9 +5,8 @@
 
 import { uuid } from './binding.js';
 
-/** 各列表的最少行数（[UI-tweak] 电影与三清单初始占位下调为 3） */
+/** 各列表的最少行数（[UI-tweak] 电影与三清单初始占位下调为 3；[MonthUx 需求①] todo 已改服务端真实行，todo 键移除） */
 export const GHOST_MIN = {
-  todo: 3,
   wish: 3,
   travel: 3,
   shopping: 3,

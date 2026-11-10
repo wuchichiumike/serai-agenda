@@ -20,9 +20,9 @@ describe('GET /api/ops/schema', () => {
     const b = body(r);
     expect(b.version).toMatch(/^[0-9a-f]{16}$/);
     expect(b.version).toBe(opsSchemaVersion());
-    expect(b.opCount).toBe(32);
+    expect(b.opCount).toBe(34);
     expect(b.schema).toMatchObject({ type: 'array', minItems: 1, maxItems: 200 });
-    expect((b.schema.items as { oneOf: Record<string, unknown>[] }).oneOf).toHaveLength(32);
+    expect((b.schema.items as { oneOf: Record<string, unknown>[] }).oneOf).toHaveLength(34);
     expect(b.quickref).toContain('- movie.patch:');
     expect(b.quickref).toContain('released?');
     expect(b.quickref).toBe(opsSchemaSnapshot().quickref);
@@ -57,7 +57,7 @@ describe('GET /api/ops/schema', () => {
       headers: { authorization: `Bearer ${dshToken}` },
     });
     expect(r2.statusCode).toBe(200);
-    expect(body(r2).opCount).toBe(32);
+    expect(body(r2).opCount).toBe(34);
     await a.app.close();
   });
 

@@ -109,6 +109,8 @@ export const ko: Catalog<typeof zh> = {
   'month.todoList': '할 일 목록',
   'month.habitPh': '습관 이름',
   'month.habitCount': '{n} / {d}일 완료',
+  'month.habitAdd': '＋ 습관 추가',
+  'month.habitRemove': '습관 삭제',
   'month.weekdayPrefix': '',
   'month.money': '살림',
   'month.income': '수입',

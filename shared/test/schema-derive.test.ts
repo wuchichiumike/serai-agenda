@@ -1,6 +1,6 @@
 /**
  * [DefectFix-DG4] schema-derive 派生测试：
- * - 派生速查表逐 Op 覆盖全 32 个分支，字段名/可选性与 OpSchema 全等；
+ * - 派生速查表逐 Op 覆盖全 34 个分支，字段名/可选性与 OpSchema 全等；
  * - 版本指纹 = 规范化 JSON 的 sha256 前 16 位，纯 JS 实现与 node:crypto 对齐；
  * - 快照形状（version/opCount/schema/quickref）稳定可重放。
  */
@@ -79,10 +79,10 @@ describe('deriveOpQuickref：从 OpSchema 派生的速查表', () => {
   const quickref = deriveOpQuickref();
   const parsed = parseQuickref(quickref);
 
-  it('覆盖全 32 个 Op：名称集合与 schema 判别值全等（不缺、不多、不重复）', () => {
+  it('覆盖全 34 个 Op：名称集合与 schema 判别值全等（不缺、不多、不重复）', () => {
     const names = parsed.map((o) => o.name);
-    expect(names.length).toBe(32);
-    expect(new Set(names).size).toBe(32);
+    expect(names.length).toBe(34);
+    expect(new Set(names).size).toBe(34);
     expect([...names].sort()).toEqual(schemaOps.map((o) => o.name).sort());
   });
 
@@ -162,9 +162,9 @@ describe('版本指纹', () => {
   it('快照形状：version/opCount/schema/quickref，schema 为 OpsSchema 的 JSON Schema', () => {
     const snap = opsSchemaSnapshot();
     expect(snap.version).toBe(opsSchemaVersion());
-    expect(snap.opCount).toBe(32);
+    expect(snap.opCount).toBe(34);
     expect(snap.schema).toMatchObject({ type: 'array', minItems: 1, maxItems: 200 });
-    expect((snap.schema.items as { oneOf: unknown[] }).oneOf).toHaveLength(32);
+    expect((snap.schema.items as { oneOf: unknown[] }).oneOf).toHaveLength(34);
     expect(snap.quickref).toBe(deriveOpQuickref());
     // 幂等：两次快照 JSON 全等（指纹稳定、无时间戳）
     expect(JSON.stringify(opsSchemaSnapshot())).toBe(JSON.stringify(snap));

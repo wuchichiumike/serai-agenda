@@ -89,7 +89,7 @@ CREATE TABLE todos (
 CREATE INDEX todos_month ON todos(month, position);
 CREATE TABLE habits (
   month       TEXT NOT NULL,
-  idx         INTEGER NOT NULL CHECK (idx IN (0,1)),  -- 每月固定两个 Habit
+  idx         INTEGER NOT NULL CHECK (idx BETWEEN 0 AND 3),  -- [MonthUx 010] 最多 4 张习惯卡（原 CHECK idx IN (0,1) 固定两张）
   name        TEXT NOT NULL DEFAULT '',
   checked     TEXT NOT NULL DEFAULT '[]',   -- JSON 升序整数数组，元素 1..31
   updated_at  INTEGER NOT NULL,
@@ -243,7 +243,8 @@ CREATE TABLE proposals (
 | `YEAR_MIN` / `YEAR_MAX` | 1970 / 2100 | 所有年份和日期 |
 | `CALENDAR_YEARS` | `[2026, 2027, 2028]` | 三年年历页（和纸本一致，写死） |
 | `MAX_OPS_PER_CHANGE` | 200 | 单次 applyOps 最多包含的 Op 数 |
-| `HABIT_SLOTS` | 2 | 每月固定两个 Habit |
+| `HABIT_MAX_CARDS` / `HABIT_IDX_MAX` | 4 / 3 | [MonthUx 需求⑤] 每月习惯卡片上限 4 张，槽位 idx 0..3（原 `HABIT_SLOTS=2` 废止） |
+| `TODO_SEED_MIN` | 3 | [MonthUx 需求①] 月计划 TO DO 真实行数下限：读取月视图时幂等物化补到此数（见 §5 注） |
 | `COALESCE_WINDOW_MS` | 60000 | 合并窗口毫秒数（03 §4） |
 | `SUMMARY_MAX_LEN` | 120 | change summary 最大长度（03 §6） |
 | `MONTH_GRID_CELLS` | 42 | 月格网格 6 周（周日起始） |  <!-- [SolAudit-A 2026-11-10] --> 依据：shared/src/limits.ts
@@ -253,7 +254,7 @@ CREATE TABLE proposals (
 ## 3. 不变量
 
 1. `slots` 只存非空文本，hour ∈ [5, 24]。
-2. `days`、`months`、`years`、`habits` 行按需创建（upsert），全默认值的行可以存在。读取时，行不存在等价于全默认值。
+2. `days`、`months`、`years`、`habits` 行按需创建（upsert），全默认值的行可以存在。读取时，行不存在等价于全默认值。[MonthUx 需求①] 例外：`GET /api/months/:m` 读取时幂等物化——`months` 行不存在则建行（该行 = 已物化标记），并把该月 `todos` 补到 `TODO_SEED_MIN` 条空 text 真实行（uuid、position 接续）；已物化月份不再补种（`todo.delete` 尊重用户删除）。不写 changes、不发 SSE。迁移 009 为无 todos 的既有月份补 3 条空行。
 3. ~~每个 `projects` 行恰好有 15 个 `project_items` 行（3 组 × 5 个）。由 `project.create` 一次性插入，之后只更新、不增删。~~ [SolAudit-C 2026-11-10：此不变量自 v6（006_project_groups）起**废止**，PROJECT-REDESIGN §2 已宣布；现势（Project-v4 6a1e630）为——`project.create` 预插 3 组 × 每组 3 条空条目（9 行 items + 3 行 groups）作为**创建基线**；组数与条目数可增删（group.add / item.add / item.remove），grp/idx 仅要求非负、允许空洞（UI 按 idx 升序跳过空洞渲染）。9 行不是永久总数。]
 4. `habits.checked` 是去重后的升序 JSON 数组，元素 ∈ [1, 该月天数]。
 5. 已软删除的项目（`deleted_at` 不为空）不出现在任何读视图中，只能通过撤销恢复。

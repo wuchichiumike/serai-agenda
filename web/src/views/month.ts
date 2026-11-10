@@ -14,7 +14,7 @@ import type { DayBrief, Habit, MonthView } from '@serai-agenda/shared/views';
 import type { Route } from '../router.js';
 import * as store from '../store.js';
 import { t, wdAt, weekdaysCur } from '../i18n/index.js';
-import { GHOST_MIN, ghostId, withGhosts } from '../ghost.js';
+import { HABIT_MAX_CARDS } from '@serai-agenda/shared/limits';
 import { dots, mobileUi, relName } from '../ui/mobile.js';
 import {
   MONTH_EN,
@@ -24,26 +24,9 @@ import {
   type ListRow,
 } from '../ui/widgets.js';
 
-/** 月格/周条下方小圆点（手机版），与 DayBrief.slots 条数一致 */
-function todoRows(m: MonthView, mk: string): ListRow[] {
-  let gslot = m.todos.length;
-  const base: ListRow[] = m.todos.map((t) => ({
-    id: t.id,
-    text: t.text,
-    done: t.done,
-  }));
-  return withGhosts<ListRow>(base, GHOST_MIN.todo, () => {
-    const slot = gslot++;
-    const key = `todo:${mk}`;
-    return {
-      id: ghostId(key, slot),
-      text: '',
-      done: false,
-      ghost: true,
-      gkey: key,
-      gslot: slot,
-    };
-  });
+/** [MonthUx 需求①] TO DO 虚改实：直接渲染服务端真实行（读取层已物化 ≥3 条），不再补 ghost */
+function todoRows(m: MonthView): ListRow[] {
+  return m.todos.map((t) => ({ id: t.id, text: t.text, done: t.done }));
 }
 
 /** 路由日期归一化：月视图接受 YYYY-MM 与 YYYY-MM-DD（年历 goto-month 传整日期），统一取前 7 位 */
@@ -80,19 +63,23 @@ export async function render(route: Route): Promise<string> {
     })
     .join('');
 
-  const habit = (hb: Habit, i: 0 | 1): string => `
+  const habit = (hb: Habit): string => `
     <div class="sheet" data-dim="${dim}">
-      <div class="sheet-title" style="justify-content:flex-start"><span>${t('month.habitLabel')}</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${i}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"></div>
+      <div class="sheet-title" style="justify-content:flex-start"><span>${t('month.habitLabel')}</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${hb.idx}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"><button class="x habit-remove" data-act="habit-remove" data-bind="habit-del:${mk}:${hb.idx}" data-scope="${scope}" title="${t('month.habitRemove')}" aria-label="${t('month.habitRemove')}">✕</button></div>
       <div class="habit-dots">${Array.from({ length: dim }, (_, n) => n + 1)
         .map(
           (n) =>
-            `<button class="${hb.checked.includes(n) ? 'on' : ''}" data-act="habit" data-bind="habit-check:${mk}:${i}:${n}" data-scope="${scope}" data-v="${n}">${n}</button>`,
+            `<button class="${hb.checked.includes(n) ? 'on' : ''}" data-act="habit" data-bind="habit-check:${mk}:${hb.idx}:${n}" data-scope="${scope}" data-v="${n}">${n}</button>`,
         )
         .join('')}</div>
       <div class="muted habit-count" style="margin-top:8px">${t('month.habitCount', { n: hb.checked.length, d: dim })}</div>
     </div>`;
+  const habitAddBtn =
+    m.habits.length < HABIT_MAX_CARDS
+      ? `<button class="add-row habit-add" data-act="habit-add" data-bind="habit-add:${mk}" data-scope="${scope}">${t('month.habitAdd')}</button>`
+      : '';
 
-  const todos = todoRows(m, mk);
+  const todos = todoRows(m);
 
   return `
   <div class="month-wrap">
@@ -100,7 +87,7 @@ export async function render(route: Route): Promise<string> {
       <div class="month-grid">${weekdaysCur()
         .map((w) => `<div class="wd">${t('month.weekdayPrefix')}${w}</div>`)
         .join('')}${cellHtml}</div>
-      <div class="habits">${m.habits.map((h, i) => habit(h, i as 0 | 1)).join('')}</div>
+      <div class="habits">${m.habits.map((h) => habit(h)).join('')}${habitAddBtn}</div>
     </div>
     <div class="side-stack">
       <div class="sheet">
@@ -167,17 +154,21 @@ export async function renderMobile(route: Route): Promise<string> {
   const rel = relName(sel);
   const todayN = today.startsWith(mk) ? Number(today.slice(8, 10)) : -1;
 
-  const habit = (hb: Habit, i: 0 | 1): string => `
+  const habit = (hb: Habit): string => `
     <div class="sheet" data-dim="${dim}">
-      <div class="habit-head"><span class="sheet-title" style="margin:0">${t('month.habitLabel')}</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${i}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"><span class="muted habit-count">${hb.checked.length}/${dim}</span></div>
+      <div class="habit-head"><span class="sheet-title" style="margin:0">${t('month.habitLabel')}</span><input class="habit-name" value="${esc(hb.name)}" data-bind="habit:${mk}:${hb.idx}:name" data-scope="${scope}" placeholder="${t('month.habitPh')}"><span class="muted habit-count">${hb.checked.length}/${dim}</span><button class="x habit-remove" data-act="habit-remove" data-bind="habit-del:${mk}:${hb.idx}" data-scope="${scope}" title="${t('month.habitRemove')}" aria-label="${t('month.habitRemove')}">✕</button></div>
       <div class="habit-dots">${Array.from({ length: dim }, (_, n) => n + 1)
         .map(
           (n) =>
-            `<button class="${hb.checked.includes(n) ? 'on' : ''} ${n === todayN ? 'today' : ''}" data-act="habit" data-bind="habit-check:${mk}:${i}:${n}" data-scope="${scope}" data-v="${n}">${n}</button>`,
+            `<button class="${hb.checked.includes(n) ? 'on' : ''} ${n === todayN ? 'today' : ''}" data-act="habit" data-bind="habit-check:${mk}:${hb.idx}:${n}" data-scope="${scope}" data-v="${n}">${n}</button>`,
         )
         .join('')}</div>
       <div class="progress"><i style="width:${Math.round((hb.checked.length / dim) * 100)}%"></i></div>
     </div>`;
+  const habitAddBtn =
+    m.habits.length < HABIT_MAX_CARDS
+      ? `<button class="add-row habit-add" data-act="habit-add" data-bind="habit-add:${mk}" data-scope="${scope}">${t('month.habitAdd')}</button>`
+      : '';
 
   const todoDone = m.todos.filter((t) => t.done).length;
   return `
@@ -196,9 +187,10 @@ export async function renderMobile(route: Route): Promise<string> {
   </div>
   <div class="sheet gridpaper" style="background-color:var(--card)">
     <div class="sheet-title">${t('month.todoList')} <span class="muted"${todoDone}/${m.todos.length}</span></div>
-    ${listRows('todo', todoRows(m, mk), { tpl: 'todo', ctx: mk, scope })}
+    ${listRows('todo', todoRows(m), { tpl: 'todo', ctx: mk, scope })}
   </div>
-  ${m.habits.map((h, i) => habit(h, i as 0 | 1)).join('')}
+  ${m.habits.map((h) => habit(h)).join('')}
+  ${habitAddBtn}
   <div class="sheet">
     <div class="sheet-title">${t('month.money')} ${diamonds(b('rate'), m.rate, scope)}</div>
     <div class="money">

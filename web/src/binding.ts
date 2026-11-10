@@ -6,6 +6,7 @@
  */
 
 import type { Op } from '@serai-agenda/shared/ops';
+import { HABIT_IDX_MAX } from '@serai-agenda/shared/limits';
 import type {
   ApplyOpsResponse,
   DayView,
@@ -60,6 +61,11 @@ const ctxScope = (current: unknown): string =>
 /** bind 最后一段（字段名） */
 export function fieldOf(bind: string): string {
   return bind.split(':').pop() ?? '';
+}
+
+/** [MonthUx 需求⑤] 习惯卡片槽位 0..3（与 shared HABIT_IDX_MAX 一致） */
+function isHabitIdx(v: number): boolean {
+  return Number.isInteger(v) && v >= 0 && v <= HABIT_IDX_MAX;
 }
 
 /** 控件 → Op（docs/06 §4 表逐行）。current 传 { scope } 提供行级缓存 scope。 */
@@ -132,7 +138,7 @@ export function toOp(
       const month = p[1];
       const idx = Number(p[2]);
       const field = p[3];
-      if (!month || (idx !== 0 && idx !== 1) || field !== 'name') return null;
+      if (!month || !isHabitIdx(idx) || field !== 'name') return null;
       return {
         op: { op: 'habit.patch', month, idx, name: str(value) },
         coalesceKey: `habits:${month}/${idx}#name`,
@@ -143,11 +149,24 @@ export function toOp(
       const month = p[1];
       const idx = Number(p[2]);
       const day = Number(p[3]);
-      if (!month || (idx !== 0 && idx !== 1) || !Number.isInteger(day)) return null;
+      if (!month || !isHabitIdx(idx) || !Number.isInteger(day)) return null;
       return {
         op: { op: 'habit.check', month, idx, day, checked: value === true },
         scope: `month:${month}`,
       };
+    }
+    case 'habit-add': {
+      // [MonthUx 需求⑤] 「+ 添加习惯」按钮：服务端 append idx=max+1
+      const month = p[1];
+      if (!month) return null;
+      return { op: { op: 'habit.add', month }, scope: `month:${month}` };
+    }
+    case 'habit-del': {
+      // [MonthUx 需求⑤] 卡片删除入口：删真实行，不重排（允许 idx 空洞）
+      const month = p[1];
+      const idx = Number(p[2]);
+      if (!month || !isHabitIdx(idx)) return null;
+      return { op: { op: 'habit.delete', month, idx }, scope: `month:${month}` };
     }
     case 'month': {
       const month = p[1];
@@ -589,15 +608,28 @@ export function applyLocal(r: BindResult): void {
     case 'todo.delete':
       removeLocalRow(scope, 'todo', op.id);
       return;
+    case 'habit.add':
+      // [MonthUx 需求⑤] 乐观补一张空卡（idx 取当前最大 +1，与服务端 append 一致）
+      store.patchLocal<MonthView>(scope, (m) => {
+        const max = m.habits.reduce((x, h) => Math.max(x, h.idx), -1);
+        m.habits.push({ month: op.month, idx: max + 1, name: '', checked: [] });
+      });
+      return;
+    case 'habit.delete':
+      store.patchLocal<MonthView>(scope, (m) => {
+        const i = m.habits.findIndex((h) => h.idx === op.idx);
+        if (i >= 0) m.habits.splice(i, 1);
+      });
+      return;
     case 'habit.patch':
       store.patchLocal<MonthView>(scope, (m) => {
-        const h = m.habits[op.idx];
+        const h = m.habits.find((x) => x.idx === op.idx);
         if (h && op.name !== undefined) h.name = op.name;
       });
       return;
     case 'habit.check':
       store.patchLocal<MonthView>(scope, (m) => {
-        const h = m.habits[op.idx];
+        const h = m.habits.find((x) => x.idx === op.idx);
         if (!h) return;
         const i = h.checked.indexOf(op.day);
         if (op.checked && i < 0) h.checked.push(op.day);
@@ -1111,10 +1143,29 @@ export function wire(root: HTMLElement): void {
         if (m && count) {
           const dim = Number(sheet?.dataset.dim ?? 0);
           count.textContent = t('month.habitCount', {
-            n: m.habits[idx]?.checked.length ?? 0,
+            n: m.habits.find((h) => h.idx === idx)?.checked.length ?? 0,
             d: dim,
           });
         }
+        return;
+      }
+      case 'habit-add': {
+        // [MonthUx 需求⑤] 追加一张习惯卡片（服务端 append idx=max+1，≤4 张）
+        const r = toOp(bind, true, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        rerender();
+        return;
+      }
+      case 'habit-remove': {
+        // [MonthUx 需求⑤] 删除卡片（真实行含打卡数据；与清单 del-item 同款即时删除，
+        // 活动页可撤销）
+        const r = toOp(bind, true, { scope: el.dataset.scope });
+        if (!r) return;
+        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
+        applyLocal(r);
+        rerender();
         return;
       }
       case 'add-item': {

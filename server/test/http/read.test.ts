@@ -52,10 +52,18 @@ describe('读取路由（docs/04 §3）', () => {
     const { a, cookie } = await withCookie();
     const r = await a.inject({ method: 'GET', url: '/api/months/2026-11', headers: { cookie } });
     expect(r.statusCode).toBe(200);
-    const view = r.json() as { month: string; days: unknown[]; habits: unknown[] };
+    const view = r.json() as {
+      month: string;
+      days: unknown[];
+      habits: unknown[];
+      todos: unknown[];
+    };
     expect(view.month).toBe('2026-11');
     expect(view.days.length).toBe(42);
-    expect(view.habits.length).toBe(2);
+    // [MonthUx 需求⑤] 无真实习惯行 → 合成 1 张默认卡（不再是固定两张）
+    expect(view.habits.length).toBe(1);
+    // [MonthUx 需求①] GET 时物化 3 条真实 TO DO 空行
+    expect(view.todos.length).toBe(3);
     const bad = await a.inject({ method: 'GET', url: '/api/months/2026-13', headers: { cookie } });
     expect(bad.statusCode).toBe(400);
     await a.app.close();

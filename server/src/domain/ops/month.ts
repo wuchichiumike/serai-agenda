@@ -2,8 +2,14 @@
  * 月计划 Op：month.patch / todo.* / habit.*（docs/03 §2）。
  */
 
-import { daysInMonth, normalizeSingleLine, parseYm } from '@serai-agenda/shared';
+import {
+  HABIT_MAX_CARDS,
+  daysInMonth,
+  normalizeSingleLine,
+  parseYm,
+} from '@serai-agenda/shared';
 import { AppError } from '../../errors.js';
+import type { DatabaseSync } from 'node:sqlite';
 import { monthLabel } from '../labels.js';
 import { positionAfter } from '../position.js';
 import { keyOf, mergeExtra, readRow, upsertMerged, type Row } from './common.js';
@@ -137,6 +143,89 @@ export const todoMove: OpHandler<OpOf<'todo.move'>> = {
 };
 
 // —— habits ——
+
+/**
+ * [MonthUx 需求⑤] habit.add 的落位计划（touches 与 apply 共用，同事务内状态一致）：
+ * after 缺省 = 末尾 append idx=max+1；null = 插最前；数字 n = 插在第 n 张之后。
+ * 插入点及之后的卡片整体 +1；上限 HABIT_MAX_CARDS 张。
+ * affected 返回 [newIdx, 现有maxIdx+1] 的连续闭区间 = 写前/写后值会不同的全部槽位
+ * （移位链的每个源与终点都要进快照，undo 才能删掉链尾的新位置行）。
+ */
+function planHabitAdd(
+  db: DatabaseSync,
+  month: string,
+  after?: number | null,
+): { newIdx: number; shiftIdxs: number[]; affected: number[] } {
+  const rows = db
+    .prepare('SELECT idx FROM habits WHERE month = ? ORDER BY idx ASC')
+    .all(month) as { idx: number }[];
+  if (rows.length >= HABIT_MAX_CARDS) {
+    throw new AppError(
+      'ValidationError',
+      `习惯卡片最多 ${HABIT_MAX_CARDS} 张，先删一张再加`,
+    );
+  }
+  const max = rows.length ? Math.max(...rows.map((r) => r.idx)) : -1;
+  let newIdx: number;
+  if (after === undefined) {
+    newIdx = max + 1;
+  } else if (after === null) {
+    newIdx = 0;
+  } else {
+    if (!rows.some((r) => r.idx === after))
+      throw new AppError('NotFound', 'after 指向的习惯卡片不存在');
+    newIdx = after + 1;
+  }
+  const shiftIdxs = rows.filter((r) => r.idx >= newIdx).map((r) => r.idx);
+  const affected: number[] = [];
+  for (let i = newIdx; i <= max + 1; i++) affected.push(i);
+  return { newIdx, shiftIdxs, affected };
+}
+
+export const habitAdd: OpHandler<OpOf<'habit.add'>> = {
+  touches: (op, db) => {
+    const { affected } = planHabitAdd(db, op.month, op.after);
+    return affected.map((i) => keyOf('habits', [op.month, i]));
+  },
+  apply: (op, db, now) => {
+    const { newIdx, shiftIdxs } = planHabitAdd(db, op.month, op.after);
+    // 从大到小逐个 +1，避开 PK 瞬时冲突
+    const upd = db.prepare(
+      'UPDATE habits SET idx = ?, updated_at = ? WHERE month = ? AND idx = ?',
+    );
+    for (const i of [...shiftIdxs].sort((a, b) => b - a))
+      upd.run(i + 1, now, op.month, i);
+    db.prepare(
+      'INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(op.month, newIdx, normalizeSingleLine(op.name ?? ''), '[]', now);
+  },
+  preview: (op, _db, _today) => {
+    const name = normalizeSingleLine(op.name ?? '');
+    return {
+      kind: 'add',
+      label: `${monthLabel(op.month)} 习惯卡片`,
+      after: name || undefined,
+    };
+  },
+};
+
+export const habitDelete: OpHandler<OpOf<'habit.delete'>> = {
+  touches: (op) => [keyOf('habits', [op.month, op.idx])],
+  apply: (op, db) => {
+    const key = keyOf('habits', [op.month, op.idx]);
+    if (!readRow(db, key)) throw new AppError('NotFound', '习惯卡片不存在');
+    db.prepare('DELETE FROM habits WHERE month = ? AND idx = ?').run(op.month, op.idx);
+  },
+  preview: (op, db, _today) => {
+    const cur = readRow(db, keyOf('habits', [op.month, op.idx]));
+    const name = String(cur?.['name'] ?? '');
+    return {
+      kind: 'del',
+      label: `${monthLabel(op.month)} 习惯${name ? `《${name}》` : op.idx + 1}`,
+      before: name || undefined,
+    };
+  },
+};
 
 export const habitPatch: OpHandler<OpOf<'habit.patch'>> = {
   touches: (op) => [keyOf('habits', [op.month, op.idx])],

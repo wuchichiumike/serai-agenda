@@ -1,5 +1,5 @@
 /**
- * Phase 1 测试 1 补强（docs/10）：确定性覆盖全部 32 种 Op 的「应用 → 撤销 → 全表一致」。
+ * Phase 1 测试 1 补强（docs/10）：确定性覆盖全部 34 种 Op 的「应用 → 撤销 → 全表一致」。
  * 随机属性测试（reversibility.test.ts）按概率抽 Op，本文件保证每一种 Op 都被逐一验证，
  * 并断言覆盖集合 === 注册表全部 key，防止未来新增 Op 漏测。
  */
@@ -90,6 +90,18 @@ const cases: Case[] = [
       return '';
     },
     make: () => ({ op: 'habit.check', month: M, idx: 0, day: 5, checked: true }),
+  },
+  {
+    op: 'habit.add',
+    make: () => ({ op: 'habit.add', month: M, name: '阅读' }),
+  },
+  {
+    op: 'habit.delete',
+    seed: (t) => {
+      applyOps(t.ctx, [{ op: 'habit.add', month: M, name: '阅读' }], meta());
+      return '';
+    },
+    make: () => ({ op: 'habit.delete', month: M, idx: 0 }),
   },
   { op: 'year.patch', make: () => ({ op: 'year.patch', year: Y, notes: '点阵' }) },
   {
@@ -244,12 +256,12 @@ const cases: Case[] = [
   },
 ];
 
-describe('全部 32 种 Op 的确定性可逆覆盖（docs/10 Phase 1 #1 补强）', () => {
+describe('全部 34 种 Op 的确定性可逆覆盖（docs/10 Phase 1 #1 补强）', () => {
   it('用例集合恰好覆盖注册表的全部 Op 类型', () => {
     const covered = new Set(cases.map((c) => c.op));
     const registry = new Set(Object.keys(handlers));
     expect([...registry].filter((k) => !covered.has(k as Op['op']))).toEqual([]);
-    expect(covered.size).toBe(32);
+    expect(covered.size).toBe(34);
   });
 
   for (const c of cases) {

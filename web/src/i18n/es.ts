@@ -109,6 +109,8 @@ export const es: Catalog<typeof zh> = {
   'month.todoList': 'Lista de tareas',
   'month.habitPh': 'Nombre del hábito',
   'month.habitCount': '{n} / {d} días marcados',
+  'month.habitAdd': '＋ Añadir hábito',
+  'month.habitRemove': 'Eliminar hábito',
   'month.weekdayPrefix': '',
   'month.money': 'Ingresos y gastos',
   'month.income': 'Ingresos',

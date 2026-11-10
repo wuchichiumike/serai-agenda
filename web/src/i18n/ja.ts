@@ -109,6 +109,8 @@ export const ja: Catalog<typeof zh> = {
   'month.todoList': 'TO DO リスト',
   'month.habitPh': '習慣名',
   'month.habitCount': '{n} / {d} 日チェックイン',
+  'month.habitAdd': '＋ 習慣を追加',
+  'month.habitRemove': '習慣を削除',
   'month.weekdayPrefix': '',
   'month.money': 'やりくり',
   'month.income': '収入',

@@ -144,12 +144,16 @@ export function uuid(): string   // 有 crypto.randomUUID 就用它，没有时�
 
 ```ts
 export function withGhosts<T>(items: T[], min: number, make: () => T): (T & { ghost?: true })[]
-export const GHOST_MIN = { todo: 3, wish: 3, travel: 3, shopping: 3, reading: 3, movie: 3 }
+export const GHOST_MIN = { wish: 3, travel: 3, shopping: 3, reading: 3, movie: 3 }
+// [MonthUx 需求①] todo 键已移除：TO DO 虚改实，服务端读取时物化 3 条真实行（02 §5），月视图直接渲染
+// 原值：{ todo: 3, wish: 3, travel: 3, shopping: 3, reading: 3, movie: 3 }
 // [SolAudit-B] 实况：[UI-tweak] 已把 wish/travel/shopping/movie 的初始占位下调为 3（ghost.ts 注释在案），docs 原值 6/6/6/7 作废
 ```
 - 占位行的 `id` 在渲染时生成，并在 store 里记住，保证重新渲染后不变。
 - 在占位行上**第一次输入**或勾选时，先发 `*.add`（带这个 id 和当前值），之后再按普通行处理。占位行不显示删除按钮。
 - 「＋ 添加」按钮的行为不变：追加一行真实数据，并聚焦到第一个输入框（prototype 的 `add-item`）。
+- [MonthUx 需求①] 月 TO DO 不再走占位行：`views/month.ts` 的 `todoRows` 直接渲染真实行（每行带删除按钮，删后不补种）。年度清单（wish/travel/shopping/reading/movie）占位行为不变。
+- [MonthUx 需求⑤] 习惯卡片动态渲染（`MonthView.habits: Habit[]`，桌面 + 手机）：`data-bind` 用行内 `idx`（0..3）；卡头删除按钮 `data-act="habit-remove"` + `data-bind="habit-del:<月>:<idx>"` → `habit.delete`；列表末尾「＋ 添加习惯」`data-act="habit-add"` + `data-bind="habit-add:<月>"` → `habit.add`（满 4 张隐藏按钮）；i18n 新键 `month.habitAdd` / `month.habitRemove`（7 语言）。
 
 ## 6. 视图
 
