@@ -2,7 +2,7 @@
 /**
  * agenda CLI（docs/05 cli.ts）。`pnpm agenda <cmd>`。
  * Phase 2 实现：check-env / backup / sessions / export；Phase 6：doctor。
- * 输出绝不包含任何凭据值。
+ * 输出绝不包含任何凭据值；.env 诊断只报行号，绝不回显原始行内容。
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { openDb } from './db/open.js';
 import { runMigrations } from './db/migrate.js';
 import { listSessions, deleteSession } from './auth/sessions.js';
 import { backupNow } from './maintenance/backup.js';
-import { runDoctor } from './maintenance/doctor.js';
+import { envPermCheck, formatBadLines, runDoctor } from './maintenance/doctor.js';
 import { exportAll } from './routes/export.js';
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
@@ -86,31 +86,35 @@ function envFileCandidates(): string[] {
   return [...new Set(out)];
 }
 
-function loadEnvForCli(): { env: NodeJS.ProcessEnv; file: string | null } {
+/**
+ * 读取 .env（进程环境优先，已存在的不覆盖，与 node --env-file 一致）。
+ * P2-1：不再丢弃 badLines——doctor 与 check-env 必须看到同一份语法诊断。
+ * 文件不存在时 badLines = []。
+ */
+function loadEnvForCli(): { env: NodeJS.ProcessEnv; file: string | null; badLines: number[] } {
   for (const file of envFileCandidates()) {
     if (!existsSync(file)) continue;
-    const { values } = parseDotenv(readFileSync(file, 'utf8'));
-    // 进程环境优先（与 node --env-file 行为一致：已存在的不覆盖）
-    return { env: { ...values, ...process.env }, file };
+    const { values, badLines } = parseDotenv(readFileSync(file, 'utf8'));
+    return { env: { ...values, ...process.env }, file, badLines };
   }
-  return { env: { ...process.env }, file: null };
+  return { env: { ...process.env }, file: null, badLines: [] };
 }
 
 function cmdCheckEnv(): number {
-  const { file } = loadEnvForCli();
+  // 复用 loadEnvForCli 的解析结果（只解析一次，坏行信息与 doctor 同源）
+  const { env, file, badLines } = loadEnvForCli();
   if (!file) {
     errLine('✗ 找不到 .env（已尝试 ENV_FILE、仓库根、当前目录）');
     return 1;
   }
-  const { values, badLines } = parseDotenv(readFileSync(file, 'utf8'));
   if (badLines.length > 0) {
-    errLine(`✗ .env 格式错误：第 ${badLines.join(', ')} 行不是 KEY=VALUE`);
+    // 只输出行号：绝不回显原始行
+    errLine(`✗ .env 格式错误：${formatBadLines(badLines)}（只报行号，不回显内容）`);
     return 1;
   }
-  const merged: NodeJS.ProcessEnv = { ...values, ...process.env };
   let failed = false;
   for (const key of ENV_KEYS) {
-    const v = merged[key];
+    const v = env[key];
     const set = v !== undefined && v !== '';
     if (set) {
       outLine(`${key}=<set>`);
@@ -123,7 +127,7 @@ function cmdCheckEnv(): number {
     }
   }
   try {
-    loadConfig(merged);
+    loadConfig(env);
   } catch (e) {
     failed = true;
     // loadConfig 的错误信息只含变量名，不含值
@@ -131,8 +135,10 @@ function cmdCheckEnv(): number {
   }
   try {
     const st = statSync(file);
-    if ((st.mode & 0o077) !== 0) {
-      errLine(`✗ ${file} 权限过宽，请 chmod 600`);
+    // P2-2：与 doctor 共用 envPermCheck 口径（mode & 0o077 === 0 通过），文案带实际 octal
+    const perm = envPermCheck(st.mode);
+    if (!perm.ok) {
+      errLine(`✗ ${file} ${perm.text}；修复：${perm.hint ?? 'chmod 600'}`);
       failed = true;
     }
   } catch {
@@ -209,13 +215,15 @@ function cmdExport(args: string[]): number {
 }
 
 async function cmdDoctor(): Promise<number> {
-  const { env, file } = loadEnvForCli();
+  // P2-1：坏行信息必须随 env 一起交给 runDoctor，第 1 项才能与 check-env 等价
+  const { env, file, badLines } = loadEnvForCli();
   let config: ReturnType<typeof loadConfig>;
   try {
     config = loadConfig(env);
   } catch (e) {
-    // 只输出变量名与提示，不含值
+    // 只输出变量名与提示，不含值；坏行只报行号
     errLine(`✗ 1 · .env：${e instanceof Error ? e.message : String(e)}`);
+    if (badLines.length > 0) errLine(`    格式错误：${formatBadLines(badLines)}（只报行号，不回显内容）`);
     errLine('    → 提示：先运行 pnpm agenda check-env 修正配置');
     return 1;
   }
@@ -225,6 +233,7 @@ async function cmdDoctor(): Promise<number> {
     repoRoot: REPO_ROOT,
     migrationsDir: path.resolve(REPO_ROOT, 'server', 'migrations'),
     uid: process.getuid?.() ?? 0,
+    envBadLines: badLines,
   });
   return report.exitCode;
 }
