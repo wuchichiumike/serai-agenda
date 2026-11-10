@@ -90,6 +90,7 @@
 
 - 根因：`wireMobileView` 长按计时器被**任何** touchmove 取消；真机手指静置必产生 1~2px 微抖 → 500ms 长按永不生效。
 - 修复：以按下点为锚，位移 >10px 才视为移动并取消；纵向翻页滑动即时取消。happy-dom 钉死测试 5 例（对修复前代码复现为红）。
+- **[SolAudit-B] 失效标注（2026-11-10，按代码为准）**：本节所述「长按多选」功能已在三期 [Project-v3]（`a1a9613`）整体移除——wireMobileView 长按进多选监听、mobileUi.multi、itemRow 复选框与 multiBar 悬浮卡、binding multi-* 三 case、相关样式、mlongpress.test.ts（5 例）、project-view 长按多选 describe（2 例）、i18n `project.multiPick/checkN` 全部删除。本节保留仅作历史记录，**不是当前功能**。当前主项目唯一的长按交互 = 优先级徽章长按 500ms 弹 A/B/C 三选（binding.ts touchstart，touchmove 任意移动即取消——本节锚点条款不约束它）。主项目代码从未含沙箱的动效/焦点卡/书签条等「五期」类功能。
 
 ## 8. 钉死值更新清单（既有测试合法更新）
 

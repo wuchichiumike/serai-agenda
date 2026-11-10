@@ -62,8 +62,8 @@
 | `GET /api/days?from=&to=` | `DayBrief[]`：`{ date, slots: [hour, text][] , hasContent }`；区间最长 62 天；用于周条和月格 |
 | `GET /api/months/:month` | `MonthView`：`{ month, rate, money: {income,expense,balance,saving}, todos: Todo[], habits: [Habit, Habit], days: DayBrief[] }`；`days` 覆盖 42 格网格（周日起始）的完整区间 |
 | `GET /api/years/:year` | `YearView`：`{ year, planRate, notes, sentence, moments, momentsRate, wish: ListItem[], travel: ListItem[], shopping: ListItem[], readings: Reading[], movies: Movie[], stats: YearStats }` |
-| `GET /api/projects` | `ProjectBrief[]`：`{ id, title, priority, date, doneCount, filledCount }`，按 position 排序，不含已删除项目 |
-| `GET /api/projects/:id` | `Project`：完整字段加 `items: ProjectItem[3][5]` |
+| `GET /api/projects` | `ProjectBrief[]`：`{ id, title, priority, date, doneCount, filledCount }`，按 position 排序，不含已删除项目。`?archived=1` 返回归档组（软删未清除行，[SolAudit-B][Project-redesign p2]，`routes/read.ts`；docs 原缺此参数） |
+| `GET /api/projects/:id` | `Project`：完整字段加 `groups: ProjectGroup[]`（`{ grp, title, items: [{ grp, idx, text, done }] }`，组按 grp 升序、组内按 idx 升序、允许空洞；[SolAudit-B][Project-v2 二期§1] 替换旧 `items: ProjectItem[3][5]` 形状，归档项另含 `archived: true`） |
 | `GET /api/calendar/marks?from=2026-01-01&to=2028-12-31` | `{ dates: string[] }`：满足 dayHasContent 的日期 |
 | `GET /api/search?q=&from=&to=&limit=20` | `{ hits: { kind: 'slot'\|'todo'\|'list'\|'project'\|'reading'\|'movie', date?, hour?, id?, text, score }[] }`；见 05 `search.ts` |
 
@@ -84,11 +84,12 @@
 
 | 方法 路径 | 请求 | 响应 |
 | --- | --- | --- |
-| `GET /api/agent/status` | — | `{ mode: 'llm' \| 'rules', model?: string }` |
-| `GET /api/agent/conversations` | — | 最近 20 个会话的 `{ id, title, updatedAt }` |
+| `GET /api/agent/status` | — | `{ mode: 'llm' \| 'rules', model?, name }`（`name` = persona 名，空串 = 未命名，前端显示默认「日程助手」；[SolAudit-B] name 字段 docs 原缺，`shared/views.ts AgentStatus`） |
+| `GET /api/agent/conversations` | — | 最近 20 个**未归档**会话的 `{ id, title, updatedAt }` |
 | `POST /api/agent/conversations` | — | `{ id }` |
-| `GET /api/agent/conversations/:id` | — | `{ id, messages: ChatMessage[], proposals: ProposalView[] }`；只返回 user 和 assistant 消息，tool 消息不返回 |
+| `GET /api/agent/conversations/:id` | — | `{ id, archived, messages: ChatMessage[], proposals: ProposalView[] }`；只返回 user 和 assistant 消息，tool 消息不返回（`archived` 字段 [SolAudit-B] docs 原缺） |
 | `POST /api/agent/conversations/:id/messages` | `{ text: string(≤2000), view: { name, date } }` | **SSE 流**，事件见下表 |
+| `POST /api/agent/conversations/:id/archive` | — | 204；归档当前会话（前端「＋ 新对话」调用；服务端保留 7 天可读，超期 purge 物理清理；[SolAudit-B] 端点 docs 原缺，`routes/agent.ts:79`） |
 | `POST /api/agent/proposals/:id/apply` | — | `{ changeId, scopes }`；失败时返回 `ProposalStale` 或 Op 错误 |
 | `POST /api/agent/proposals/:id/discard` | — | 204 |
 
