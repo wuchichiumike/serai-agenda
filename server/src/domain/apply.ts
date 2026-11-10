@@ -54,7 +54,9 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
   let previews: OpPreview[] = [];
 
   const out = tx(db, (): TxOut => {
-    // 3. keys = 去重 flatMap(touches)；before = 写前快照
+    // 3+4. [P0-1] keys/before 与顺序执行合并收集：每个 Op 的 touches 在
+    // 它自己写入前、按事务内最新状态解析（同批第 2 个起的 item/group.add
+    // 的新行键才能进快照）；addKey 首次记录 = 该键第一次被写前的状态。
     const keys: EntityKey[] = [];
     const before: Record<EntityKey, Row | null> = {};
     const addKey = (k: EntityKey, snap?: Row | null): void => {
@@ -62,13 +64,11 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       before[k] = snap !== undefined ? snap : readRow(db, k);
       keys.push(k);
     };
-    for (const op of ops) for (const k of handlerFor(op).touches(op, db)) addKey(k);
-
-    // 4. 顺序执行：preview → apply（后一个 Op 的 preview 能看到前一个的写入）
     previews = [];
     for (const op of ops) {
       const h = handlerFor(op);
       const extra: ApplyExtra = { keys: [], before: {} };
+      for (const k of h.touches(op, db)) addKey(k);
       previews.push(h.preview(op, db, today));
       h.apply(op, db, now, created, extra);
       for (const k of extra.keys) addKey(k, extra.before[k] ?? null);
