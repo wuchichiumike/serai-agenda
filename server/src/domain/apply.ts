@@ -54,7 +54,9 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
   let previews: OpPreview[] = [];
 
   const out = tx(db, (): TxOut => {
-    // 3. keys = 去重 flatMap(touches)；before = 写前快照
+    // 3+4. [P0-1] keys/before 与顺序执行合并收集：每个 Op 的 touches 在
+    // 它自己写入前、按事务内最新状态解析（同批第 2 个起的 item/group.add
+    // 的新行键才能进快照）；addKey 首次记录 = 该键第一次被写前的状态。
     const keys: EntityKey[] = [];
     const before: Record<EntityKey, Row | null> = {};
     const addKey = (k: EntityKey, snap?: Row | null): void => {
@@ -62,13 +64,11 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       before[k] = snap !== undefined ? snap : readRow(db, k);
       keys.push(k);
     };
-    for (const op of ops) for (const k of handlerFor(op).touches(op, db)) addKey(k);
-
-    // 4. 顺序执行：preview → apply（后一个 Op 的 preview 能看到前一个的写入）
     previews = [];
     for (const op of ops) {
       const h = handlerFor(op);
       const extra: ApplyExtra = { keys: [], before: {} };
+      for (const k of h.touches(op, db)) addKey(k);
       previews.push(h.preview(op, db, today));
       h.apply(op, db, now, created, extra);
       for (const k of extra.keys) addKey(k, extra.before[k] ?? null);
@@ -86,8 +86,15 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       return { changeId: '', scopes: [], summary: '', noop: true };
     }
 
+    // [P1-2] 有效变化键分别按写前/写后行计算 scope 并去重：
+    // todo 跨月移动同时通知源月与目标月（新增/删除一侧为 null 时自然单侧）
     const scopes = [
-      ...new Set(changed.flatMap((k) => scopesOfKey(k, after[k] ?? before[k] ?? null))),
+      ...new Set(
+        changed.flatMap((k) => [
+          ...scopesOfKey(k, before[k] ?? null),
+          ...scopesOfKey(k, after[k] ?? null),
+        ]),
+      ),
     ];
     const afterFp: Record<EntityKey, string> = {};
     for (const k of changed) afterFp[k] = fingerprint(after[k] ?? null);
@@ -102,18 +109,30 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       } catch {
         merged = ops;
       }
+      // [P0-2] before 与 after_fp 同步合并：合并组只追加新变化键，
+      // 保持「before 键集 ⊇ after_fp 键集且撤销恢复的每个键都受冲突检查」
+      let mergedBefore: Record<EntityKey, Row | null>;
+      try {
+        mergedBefore = JSON.parse(target.before) as Record<EntityKey, Row | null>;
+      } catch {
+        mergedBefore = {};
+      }
+      for (const k of changed) if (!(k in mergedBefore)) mergedBefore[k] = before[k] ?? null;
+      // [P1-3] 合并命中只确定一次最终 summary，UPDATE 与返回共用
+      const finalSummary = clampSummary(
+        meta.coalesceKey ? coalesceSummary(meta.coalesceKey, today) : summary,
+      );
       db.prepare(
-        `UPDATE changes SET ops = ?, after_fp = ?, updated_at = ?, summary = ? WHERE id = ?`,
+        `UPDATE changes SET ops = ?, before = ?, after_fp = ?, updated_at = ?, summary = ? WHERE id = ?`,
       ).run(
         JSON.stringify(merged),
+        JSON.stringify(mergedBefore),
         JSON.stringify({ ...JSON.parse(target.after_fp), ...afterFp }),
         now,
-        clampSummary(
-          meta.coalesceKey ? coalesceSummary(meta.coalesceKey, today) : summary,
-        ),
+        finalSummary,
         target.id,
       );
-      return { changeId: target.id, scopes, summary, noop: false };
+      return { changeId: target.id, scopes, summary: finalSummary, noop: false };
     }
 
     const changeId = randomUUID();
@@ -129,7 +148,8 @@ export function applyOps(ctx: AppCtx, rawOps: unknown, meta: ApplyMeta): ApplyRe
       meta.source,
       summary,
       JSON.stringify(ops),
-      JSON.stringify(Object.fromEntries(keys.map((k) => [k, before[k]]))),
+      // [P0-2] before 与 after_fp 同步只保留有效变化键（03 §3 步骤 5 的完整语义）
+      JSON.stringify(Object.fromEntries(changed.map((k) => [k, before[k] ?? null]))),
       JSON.stringify(afterFp),
       JSON.stringify(scopes),
       meta.proposalId ?? null,

@@ -62,18 +62,30 @@ export function undoChange(
       if (fingerprint(readRow(db, k)) !== fp)
         mismatched.push({ key: k, current: rowDigest(readRow(db, k)) });
     }
+    // [P0-2] 旧记录兼容：before 有、after_fp 无的键 = 该 change 没动过的
+    // 「无效写」键（修复前持久化的缺陷格式）。期望现值仍等于写前值；
+    // 不等说明有后续写入，报 UndoConflict，且这些键不参与恢复。
+    const restored: Record<EntityKey, Row | null> = {};
+    for (const [k, v] of Object.entries(before)) {
+      if (k in afterFp) {
+        restored[k] = v;
+        continue;
+      }
+      if (fingerprint(readRow(db, k)) !== fingerprint(v))
+        mismatched.push({ key: k, current: rowDigest(readRow(db, k)) });
+    }
     if (mismatched.length > 0 && !meta.force) {
       throw new AppError('UndoConflict', '数据已被后续修改', { keys: mismatched });
     }
 
     // 3. restoreRow：父表先恢复，子表先删除（FK 安全）
     const restoreKeys = restoreOrder(
-      Object.entries(before)
+      Object.entries(restored)
         .filter(([, v]) => v !== null)
         .map(([k]) => k),
     );
     const deleteKeys = deleteOrder(
-      Object.entries(before)
+      Object.entries(restored)
         .filter(([, v]) => v === null)
         .map(([k]) => k),
     );
@@ -86,9 +98,14 @@ export function undoChange(
 
     const newAfterFp: Record<EntityKey, string> = {};
     for (const k of allKeys) newAfterFp[k] = fingerprint(readRow(db, k));
+    // [P1-2] 撤销前行（newBefore = 被撤销 change 的写后态）与撤销后行双侧 scope，
+    // 跨月移动的源月/目标月都要通知；撤销 add（恢复=删行）时撤销前行仍带月份
     const scopes = [
       ...new Set(
-        allKeys.flatMap((k) => scopesOfKey(k, readRow(db, k) ?? before[k] ?? null)),
+        allKeys.flatMap((k) => [
+          ...scopesOfKey(k, newBefore[k] ?? null),
+          ...scopesOfKey(k, readRow(db, k) ?? before[k] ?? null),
+        ]),
       ),
     ];
 
@@ -181,22 +198,73 @@ export function getChange(
     )
     .get(id) as (ChangeRow & { username: string }) | undefined;
   if (!row) return null;
-  const ops = JSON.parse(row.ops) as Op[];
-  // preview 在只读事务里重放生成（changes 表不存 preview）
-  const today = todayYmd(clock.now(), 'UTC');
+
+  const now = clock.now();
+  const brief = toBrief(row, now);
+
+  let ops: Op[];
+  try {
+    const parsed = JSON.parse(row.ops) as unknown;
+    if (!Array.isArray(parsed)) throw new Error('bad ops');
+    ops = parsed as Op[];
+  } catch {
+    // [P1-4] ops 本身损坏：无法诚实重放
+    return { ...brief, ops: [], preview: [], previewUnavailable: true };
+  }
+
+  // [P1-4] 撤销记录 ops=[]：preview 稳定为空，不算降级
+  if (ops.length === 0) return { ...brief, ops, preview: [] };
+
+  let before: Record<EntityKey, Row | null>;
+  try {
+    const parsed = row.before ? (JSON.parse(row.before) as unknown) : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('bad before');
+    }
+    before = parsed as Record<EntityKey, Row | null>;
+    // [P1-4] 非空 ops 的 change 必有写前快照键；空对象视为缺失
+    if (Object.keys(before).length === 0) throw new Error('empty before');
+  } catch {
+    // [P1-4] before 缺失/损坏：不基于现值伪造 preview
+    return { ...brief, ops, preview: [], previewUnavailable: true };
+  }
+
+  // [P1-4] 历史 preview 在只读模拟事务里构造（changes 表不存 preview）：
+  // 先把写前快照播种回模拟库（父先恢复、子先删除，FK 安全），
+  // 再顺序 preview+apply——读到的是该 change 的写前状态，
+  // 不再被后续修改污染，也不会因行已存在而整批截断。
+  const today = todayYmd(now, 'UTC');
+  let unavailable = false;
   const previews = readOnlySimulation(db, () => {
     const acc: OpPreview[] = [];
-    for (const op of ops) {
-      const extra: ApplyExtra = { keys: [], before: {} };
-      try {
+    try {
+      const restoreKeys = restoreOrder(
+        Object.entries(before)
+          .filter(([, v]) => v !== null)
+          .map(([k]) => k),
+      );
+      const deleteKeys = deleteOrder(
+        Object.entries(before)
+          .filter(([, v]) => v === null)
+          .map(([k]) => k),
+      );
+      for (const k of restoreKeys) restoreRow(db, k, before[k] ?? null, now);
+      for (const k of deleteKeys) restoreRow(db, k, null, now);
+      for (const op of ops) {
         const h = handlerFor(op);
-        acc.push(h.preview(op, db, today));
-        h.apply(op, db, clock.now(), {}, extra);
-      } catch {
-        break;
+        const extra: ApplyExtra = { keys: [], before: {} };
+        const p = h.preview(op, db, today);
+        h.apply(op, db, now, {}, extra);
+        acc.push(p);
       }
+    } catch {
+      // [P1-4] 播种或重放失败：保留已构造的部分并显式标记降级，不伪造
+      unavailable = true;
     }
     return acc;
   });
-  return { ...toBrief(row, clock.now()), ops, preview: previews };
+
+  const detail: ChangeDetail = { ...brief, ops, preview: previews };
+  if (unavailable) detail.previewUnavailable = true;
+  return detail;
 }
