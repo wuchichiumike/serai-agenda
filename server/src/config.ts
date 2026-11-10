@@ -117,7 +117,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     try {
       publicOrigins.push(new URL(s));
     } catch {
-      throw new Error(`PUBLIC_ORIGINS 含非法 URL：${s}`);
+      throw new Error(
+        'PUBLIC_ORIGINS 含非法 URL 项（每项须为完整 URL；错误信息不含配置值）',
+      );
     }
   }
 
@@ -125,7 +127,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   try {
     new Intl.DateTimeFormat('en-CA', { timeZone: tzName });
   } catch {
-    throw new Error(`TZ_NAME 不是合法的 IANA 时区名：${tzName}`);
+    throw new Error('TZ_NAME 不是合法的 IANA 时区名（错误信息不含配置值）');
   }
 
   const llm =
