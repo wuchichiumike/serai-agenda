@@ -577,3 +577,102 @@ describe('迁移 011：已物化且零 habits 的月份补 idx0 默认行', () =
     db.close();
   });
 });
+
+// —— [MonthUx-final] 缺陷回归 ——
+
+describe('[MonthUx-final D1] habit.add 空洞槽落位', () => {
+  function seedHoles(t: { db: DatabaseSync }) {
+    // 满 4 张后删中间 → {0,2,3} 空洞现场（DB CHECK idx BETWEEN 0 AND 3）
+    for (const i of [0, 2, 3])
+      t.db
+        .prepare(
+          "INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, ?, ?, '[]', ?)",
+        )
+        .run(M, i, `卡${i}`, T0);
+  }
+
+  it('append：{0,2,3} 落最小空闲槽 idx1，老行不动（修复前 max+1=4 撞 CHECK → 500）', () => {
+    const t = makeCtx();
+    seedHoles(t);
+    applyOps(t.ctx, [{ op: 'habit.add', month: M, name: '补位' }], meta());
+    expect(getMonthView(t.db, M).habits.map((h) => [h.idx, h.name])).toEqual([
+      [0, '卡0'],
+      [1, '补位'],
+      [2, '卡2'],
+      [3, '卡3'],
+    ]);
+  });
+
+  it('after 插位：移位链终点越出 0..3 → ValidationError(400)，不写库', () => {
+    const t = makeCtx();
+    seedHoles(t);
+    const before = dumpAll(t.db);
+    expect(() =>
+      applyOps(t.ctx, [{ op: 'habit.add', month: M, name: 'X', after: 2 }], meta()),
+    ).toThrow(AppError);
+    expect(dumpAll(t.db)).toEqual(before);
+  });
+
+  it('HTTP 闭环：{0,2,3} + habit.add → 200，GET 视图 4 张', async () => {
+    const a = await makeApp();
+    const { cookie } = await a.loginCookie();
+    const post = (ops: unknown[]) =>
+      a.inject({ method: 'POST', url: '/api/ops', headers: { cookie, ...CSRF }, payload: { ops } });
+    const get = async () => {
+      const r = await a.inject({ method: 'GET', url: `/api/months/${M}`, headers: { cookie } });
+      expect(r.statusCode).toBe(200);
+      return r.json() as { habits: { idx: number }[] };
+    };
+    await get(); // 物化 idx0
+    expect((await post([{ op: 'habit.add', month: M, name: 'B' }])).statusCode).toBe(200);
+    expect((await post([{ op: 'habit.add', month: M, name: 'C' }])).statusCode).toBe(200);
+    expect((await post([{ op: 'habit.add', month: M, name: 'D' }])).statusCode).toBe(200);
+    expect((await post([{ op: 'habit.delete', month: M, idx: 1 }])).statusCode).toBe(200);
+    expect((await get()).habits.map((h) => h.idx)).toEqual([0, 2, 3]);
+    const add = await post([{ op: 'habit.add', month: M, name: 'E' }]);
+    expect(add.statusCode).toBe(200);
+    expect((await get()).habits.map((h) => h.idx)).toEqual([0, 1, 2, 3]);
+    await a.app.close();
+  });
+});
+
+describe('[MonthUx-final D2] month.patch 先建 months 行也补种', () => {
+  it('HTTP：未 GET 先 POST month.patch → 首 GET 得 rate 生效 + 3 todo + 1 habit', async () => {
+    const a = await makeApp();
+    const { cookie } = await a.loginCookie();
+    const post = (ops: unknown[]) =>
+      a.inject({ method: 'POST', url: '/api/ops', headers: { cookie, ...CSRF }, payload: { ops } });
+    expect((await post([{ op: 'month.patch', month: M, rate: 3 }])).statusCode).toBe(200);
+    const get = async () => {
+      const r = await a.inject({ method: 'GET', url: `/api/months/${M}`, headers: { cookie } });
+      expect(r.statusCode).toBe(200);
+      return r.json() as { rate: number; todos: unknown[]; habits: { idx: number }[] };
+    };
+    const v1 = await get();
+    expect(v1.rate).toBe(3);
+    expect(v1.todos.length).toBe(3);
+    expect(v1.habits.map((h) => h.idx)).toEqual([0]);
+    // 幂等：再 patch 不重复补种
+    expect((await post([{ op: 'month.patch', month: M, income: '100' }])).statusCode).toBe(200);
+    const v2 = await get();
+    expect(v2.todos.length).toBe(3);
+    expect(v2.habits.length).toBe(1);
+    await a.app.close();
+  });
+
+  it('域级：month.patch apply 同事务补种，已有 ≥3 todo / 有 habit 行不塞', () => {
+    const t = makeCtx();
+    applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 2 }], meta());
+    expect(t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M)).toEqual({ c: 3 });
+    expect(t.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?').get(M)).toEqual({ c: 1 });
+    // 用户删到 2 条 + 删光习惯后 patch：补 todo 到 3，habit 零行 → 补 idx0
+    const ids = t.db.prepare('SELECT id FROM todos WHERE month = ? LIMIT 1').all(M) as { id: string }[];
+    applyOps(t.ctx, [{ op: 'todo.delete', id: ids[0]!.id }], meta());
+    applyOps(t.ctx, [{ op: 'habit.delete', month: M, idx: 0 }], meta());
+    applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 4 }], meta());
+    expect(t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M)).toEqual({ c: 3 });
+    expect(
+      t.db.prepare('SELECT idx FROM habits WHERE month = ?').get(M),
+    ).toEqual({ idx: 0 });
+  });
+});

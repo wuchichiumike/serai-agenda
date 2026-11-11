@@ -3,6 +3,7 @@
  */
 
 import {
+  HABIT_IDX_MAX,
   HABIT_MAX_CARDS,
   daysInMonth,
   normalizeSingleLine,
@@ -10,6 +11,7 @@ import {
 } from '@serai-agenda/shared';
 import { AppError } from '../../errors.js';
 import type { DatabaseSync } from 'node:sqlite';
+import { seedMonthContent } from '../../query/month.js';
 import { monthLabel } from '../labels.js';
 import { positionAfter } from '../position.js';
 import { keyOf, mergeExtra, readRow, upsertMerged, type Row } from './common.js';
@@ -25,13 +27,25 @@ const MONTH_FIELDS = {
 
 export const monthPatch: OpHandler<OpOf<'month.patch'>> = {
   touches: (op) => [keyOf('months', [op.month])],
-  apply: (op, db, now) => {
+  apply: (op, db, now, _created, extra) => {
     const patch: Record<string, string | number | null | undefined> = {};
     if (op.rate !== undefined) patch['rate'] = op.rate;
     for (const f of ['income', 'expense', 'balance', 'saving'] as const) {
       if (op[f] !== undefined) patch[f] = normalizeSingleLine(op[f]!);
     }
     upsertMerged(db, 'months', [op.month], patch, now);
+    // [MonthUx-final D2] months 行 = 已物化标记：agent 先 month.patch 建行会让
+    // 用户首开 GET 跳过播种（需求①⑤静默失效），故同事务内补种（幂等）。
+    // 补种新行键并入 extra 快照（before=null），undo 连补种行一起删，全表可逆。
+    const seeded = seedMonthContent(db, op.month, now);
+    mergeExtra(
+      extra,
+      [
+        ...seeded.todoIds.map((id) => keyOf('todos', [id])),
+        ...seeded.habitIdxs.map((i) => keyOf('habits', [op.month, i])),
+      ],
+      {},
+    );
   },
   preview: (op, db, _today) => {
     const cur = readRow(db, keyOf('months', [op.month]));
@@ -146,10 +160,11 @@ export const todoMove: OpHandler<OpOf<'todo.move'>> = {
 
 /**
  * [MonthUx 需求⑤] habit.add 的落位计划（touches 与 apply 共用，同事务内状态一致）：
- * after 缺省 = 末尾 append idx=max+1；null = 插最前；数字 n = 插在第 n 张之后。
- * 插入点及之后的卡片整体 +1；上限 HABIT_MAX_CARDS 张。
- * affected 返回 [newIdx, 现有maxIdx+1] 的连续闭区间 = 写前/写后值会不同的全部槽位
- * （移位链的每个源与终点都要进快照，undo 才能删掉链尾的新位置行）。
+ * after 缺省 = append 落 0..3 最小空闲槽、不动老行（[MonthUx-final D1]：有空洞时
+ * max+1 会撞 CHECK(idx BETWEEN 0 AND 3) → 500）；null = 插最前；数字 n = 插在第 n 张
+ * 之后，插入点及之后的卡片整体 +1；上限 HABIT_MAX_CARDS 张。
+ * affected = 写前/写后值会不同的全部槽位（移位链的每个源与终点都要进快照，
+ * undo 才能删掉链尾的新位置行）。
  */
 function planHabitAdd(
   db: DatabaseSync,
@@ -167,18 +182,29 @@ function planHabitAdd(
   }
   const max = rows.length ? Math.max(...rows.map((r) => r.idx)) : -1;
   let newIdx: number;
+  let shiftIdxs: number[];
+  let affected: number[];
   if (after === undefined) {
-    newIdx = max + 1;
-  } else if (after === null) {
+    // append：最小空闲槽（rows.length < 上限守卫下 0..3 必存在），不移动老行
+    const used = new Set(rows.map((r) => r.idx));
     newIdx = 0;
+    while (used.has(newIdx)) newIdx++;
+    shiftIdxs = [];
+    affected = [newIdx];
   } else {
-    if (!rows.some((r) => r.idx === after))
+    if (after !== null && !rows.some((r) => r.idx === after))
       throw new AppError('NotFound', 'after 指向的习惯卡片不存在');
-    newIdx = after + 1;
+    newIdx = after === null ? 0 : after + 1;
+    // 插位移位链终点 = max+1（尾行必被移），越出 CHECK 0..3 → 400 而非 500
+    if (max + 1 > HABIT_IDX_MAX)
+      throw new AppError(
+        'ValidationError',
+        `习惯卡片最多 ${HABIT_MAX_CARDS} 张，尾槽占用无法插位，先删一张`,
+      );
+    shiftIdxs = rows.filter((r) => r.idx >= newIdx).map((r) => r.idx);
+    affected = [];
+    for (let i = newIdx; i <= max + 1; i++) affected.push(i);
   }
-  const shiftIdxs = rows.filter((r) => r.idx >= newIdx).map((r) => r.idx);
-  const affected: number[] = [];
-  for (let i = newIdx; i <= max + 1; i++) affected.push(i);
   return { newIdx, shiftIdxs, affected };
 }
 

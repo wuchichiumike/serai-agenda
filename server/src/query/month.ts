@@ -27,40 +27,64 @@ export function monthGridRange(month: string): { from: string; to: string } {
 }
 
 /**
- * 读取时物化（docs/03 §2 [MonthUx]）：months 行是「已物化」标记——
- * 行不存在 → 建行 + 该月 todos 补到 TODO_SEED_MIN 条空 text 真实行
- * （uuid、position 接续现有最大值、updated_at=now）+ habits 补 1 条 idx0 默认行
- * （[MonthUx-fixR1] 默认习惯卡实条化：name 空、checked=[]；此前是读取层虚拟合成，
- * 与 planHabitAdd 按真实行算 max 互踩——habit.add 的新卡落 idx0 顶掉虚拟默认，
- * 用户点「新增」后仍只见 1 张）。行已存在 → 零写入。
- * 因此重复 GET 不重复种，todo.delete / habit.delete 之后也不自动补种。
- * 不写 changes、不发 SSE：这是视图物化，不是用户编辑。
+ * [MonthUx-final D2] 月内容补种（幂等，seedMonthOnRead 与 month.patch apply 共用）：
+ * habits 零行 → 种 1 条 idx0 默认行（name 空、checked=[]）；
+ * todos 不足 TODO_SEED_MIN → 补空 text 真实行到 3（uuid、position 接续）。
+ * 已有 ≥3 todo 不补、有 habit 行不塞。不写 changes、不发 SSE：视图物化不是用户编辑。
+ * 返回新建行的定位（todo id / habit idx），month.patch 据此把补种行写进快照，undo 可删。
  */
-export function seedMonthOnRead(db: DatabaseSync, month: string, now: number): void {
-  if (!isValidMonth(month)) throw new AppError('ValidationError', '月份非法');
-  const exists = db.prepare('SELECT 1 FROM months WHERE month = ?').get(month);
-  if (exists) return;
-  db.prepare(
-    `INSERT INTO months(month, rate, income, expense, balance, saving, updated_at)
-     VALUES (?, 0, '', '', '', '', ?)`,
-  ).run(month, now);
-  // [MonthUx-fixR1] 默认习惯卡真实行（months 行守卫已保证只种一次；OR IGNORE 双保险）
-  db.prepare(
-    `INSERT OR IGNORE INTO habits(month, idx, name, checked, updated_at)
-     VALUES (?, 0, '', '[]', ?)`,
-  ).run(month, now);
+export function seedMonthContent(
+  db: DatabaseSync,
+  month: string,
+  now: number,
+): { todoIds: string[]; habitIdxs: number[] } {
+  const created = { todoIds: [] as string[], habitIdxs: [] as number[] };
+  const h = db
+    .prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?')
+    .get(month) as { c: number };
+  if (h.c === 0) {
+    db.prepare(
+      `INSERT INTO habits(month, idx, name, checked, updated_at)
+       VALUES (?, 0, '', '[]', ?)`,
+    ).run(month, now);
+    created.habitIdxs.push(0);
+  }
   const agg = db
     .prepare(
       'SELECT COUNT(*) AS c, COALESCE(MAX(position), 0) AS maxPos FROM todos WHERE month = ?',
     )
     .get(month) as { c: number; maxPos: number };
   const need = TODO_SEED_MIN - agg.c;
-  if (need <= 0) return;
-  const ins = db.prepare(
-    'INSERT INTO todos(id, month, text, done, position, updated_at) VALUES (?, ?, ?, 0, ?, ?)',
-  );
-  for (let i = 0; i < need; i++)
-    ins.run(randomUUID(), month, '', agg.maxPos + 1 + i, now);
+  if (need > 0) {
+    const stmt = db.prepare(
+      'INSERT INTO todos(id, month, text, done, position, updated_at) VALUES (?, ?, ?, 0, ?, ?)',
+    );
+    for (let i = 0; i < need; i++) {
+      const id = randomUUID();
+      stmt.run(id, month, '', agg.maxPos + 1 + i, now);
+      created.todoIds.push(id);
+    }
+  }
+  return created;
+}
+
+/**
+ * 读取时物化（docs/03 §2 [MonthUx]）：months 行是「已物化」标记——
+ * 行不存在 → 建行 + seedMonthContent 补种（todos 到 TODO_SEED_MIN 条空行 +
+ * habits idx0 默认行，[MonthUx-fixR1] 默认习惯卡实条化，读取层零合成）。
+ * 行已存在 → 零写入。因此重复 GET 不重复种，todo.delete / habit.delete 之后
+ * 也不自动补种。
+ */
+export function seedMonthOnRead(db: DatabaseSync, month: string, now: number): void {
+  if (!isValidMonth(month)) throw new AppError('ValidationError', '月份非法');
+  const exists = db.prepare('SELECT 1 FROM months WHERE month = ?').get(month);
+  if (exists) return;
+  // [MonthUx-final D3] 双设备并发首开同一新月：后到者撞主键 → OR IGNORE 零写入
+  db.prepare(
+    `INSERT OR IGNORE INTO months(month, rate, income, expense, balance, saving, updated_at)
+     VALUES (?, 0, '', '', '', '', ?)`,
+  ).run(month, now);
+  seedMonthContent(db, month, now);
 }
 
 export function getMonthView(db: DatabaseSync, month: string): MonthView {
