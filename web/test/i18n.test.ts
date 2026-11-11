@@ -9,9 +9,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CATALOGS,
+  detectLang,
   fmtDateLabel,
   getLang,
   LANGS,
+  matchLang,
   monthAt,
   onLangChange,
   setLang,
@@ -75,7 +77,8 @@ describe('i18n.parity', () => {
 describe('t()', () => {
   afterEach(() => setLang('zh'));
 
-  it('默认语言 zh，逐字返回中文文案', () => {
+  it('切到 zh 后逐字返回中文文案', () => {
+    setLang('zh');
     expect(getLang()).toBe('zh');
     expect(t('day.timeline')).toBe('时间轴');
     expect(t('month.money')).toBe('碎银几两');
@@ -190,5 +193,42 @@ describe('日期本地化辅助', () => {
     expect(fmtDateLabel('2026-11-10', '', 'fr')).toBe('10/11 mar');
     // 过去日
     expect(fmtDateLabel('2026-11-08', '2026-11-09', 'ko')).toBe('11/8 일 (어제)');
+  });
+});
+
+describe('系统语言匹配（默认语言）', () => {
+  it('普通语言标签逐项映射', () => {
+    expect(matchLang('zh-CN')).toBe('zh');
+    expect(matchLang('zh')).toBe('zh');
+    expect(matchLang('zh-Hans')).toBe('zh');
+    expect(matchLang('zh-TW')).toBe('zhtw');
+    expect(matchLang('zh-Hant-HK')).toBe('zhtw');
+    expect(matchLang('zh_MO')).toBe('zhtw');
+    expect(matchLang('en-US')).toBe('en');
+    expect(matchLang('ja-JP')).toBe('ja');
+    expect(matchLang('ko-KR')).toBe('ko');
+    expect(matchLang('es-419')).toBe('es');
+    expect(matchLang('fr-CA')).toBe('fr');
+  });
+
+  it('未支持的语言返回 null', () => {
+    expect(matchLang('de-DE')).toBeNull();
+    expect(matchLang('ru')).toBeNull();
+    expect(matchLang('')).toBeNull();
+  });
+
+  it('detectLang 按优先级取第一个可匹配项，全不匹配回退英文', () => {
+    vi.stubGlobal('navigator', { language: 'ja-JP', languages: ['de-DE', 'ja-JP'] });
+    expect(detectLang()).toBe('ja');
+    vi.stubGlobal('navigator', { language: 'de-DE', languages: ['de-DE', 'fr-FR'] });
+    expect(detectLang()).toBe('fr');
+    vi.stubGlobal('navigator', { language: 'de-DE', languages: ['de-DE'] });
+    expect(detectLang()).toBe('en');
+    vi.stubGlobal('navigator', { language: 'de-DE' });
+    expect(detectLang()).toBe('en');
+    vi.stubGlobal('navigator', undefined);
+    // 无 navigator（SSR/非浏览器）→ 英文
+    expect(detectLang()).toBe('en');
+    vi.unstubAllGlobals();
   });
 });

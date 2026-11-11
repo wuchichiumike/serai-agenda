@@ -44,14 +44,44 @@ export function isLang(s: string): s is Lang {
   return LANG_CODES.has(s);
 }
 
+/** 系统语言标签 → 已注册语言码（zh-Hant/zh-TW/zh-HK → zhtw；无法识别返回 null） */
+export function matchLang(tag: string): Lang | null {
+  const t = String(tag).toLowerCase().replace(/_/g, '-');
+  if (t.startsWith('zh')) return /hant|tw|hk|mo/.test(t) ? 'zhtw' : 'zh';
+  if (t.startsWith('ja')) return 'ja';
+  if (t.startsWith('ko')) return 'ko';
+  if (t.startsWith('es')) return 'es';
+  if (t.startsWith('fr')) return 'fr';
+  if (t.startsWith('en')) return 'en';
+  return null;
+}
+
+/** 从系统语言挑第一个能匹配的；都不匹配回退英文（浏览器/Node 无 navigator 时也用英文） */
+export function detectLang(): Lang {
+  if (typeof navigator === 'undefined') return 'en';
+  const nav = navigator as Navigator & { languages?: readonly string[] };
+  const list = nav.languages && nav.languages.length ? nav.languages : [nav.language];
+  for (const tag of list) {
+    if (!tag) continue;
+    const m = matchLang(tag);
+    if (m) return m;
+  }
+  return 'en';
+}
+
+/**
+ * 语言取值：用户显式选择（localStorage 'sa.lang'）优先；
+ * 否则按系统语言匹配，匹配不到回退英文（不再默认中文）。
+ * 只持久化显式选择，故系统语言变化在下次加载时会生效。
+ */
 function readLang(): Lang {
   try {
     const v = localStorage.getItem(LANG_KEY);
     if (v && LANG_CODES.has(v)) return v as Lang;
   } catch {
-    /* 无 localStorage 环境（node / 隐私模式）→ 默认 zh */
+    /* 无 localStorage 环境（node / 隐私模式）→ 走系统语言检测 */
   }
-  return 'zh';
+  return detectLang();
 }
 
 let lang: Lang = readLang();
