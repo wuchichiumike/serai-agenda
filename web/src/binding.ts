@@ -1277,11 +1277,7 @@ export function wire(root: HTMLElement): void {
         return;
       }
       case 'pd-group':
-        toggleDetailGroup(
-          el.dataset.id ?? '',
-          Number(el.dataset.g),
-          Number(el.dataset.filled),
-        );
+        toggleDetailGroup(el.dataset.id ?? '', Number(el.dataset.g));
         rerender();
         return;
       case 'pd-goals':

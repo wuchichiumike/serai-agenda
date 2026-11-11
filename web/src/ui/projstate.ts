@@ -72,18 +72,17 @@ export function toggleGroup(key: string, defaultOpen: boolean): void {
   }
 }
 
-/** 详情三组清单：默认展开第一组与所有非空组，显式切换后以切换为准 */
-export function isDetailGroupOpen(id: string, g: number, filled: number): boolean {
-  const k = `${id}:${g}`;
-  const v = projUi.detailOpen.get(k);
-  return v !== undefined ? v : g === 0 || filled > 0;
+/**
+ * 详情各分组清单：默认全部展开（[Proj-default-open] 组 1/2/3 都展开，空组也展开），
+ * 用户显式折叠后以显式状态为准（会话内，key = `${id}:${g}`）。
+ */
+export function isDetailGroupOpen(id: string, g: number): boolean {
+  return projUi.detailOpen.get(`${id}:${g}`) ?? true;
 }
 
-export function toggleDetailGroup(id: string, g: number, filled: number): void {
+export function toggleDetailGroup(id: string, g: number): void {
   const k = `${id}:${g}`;
-  const v = projUi.detailOpen.get(k);
-  const cur = v !== undefined ? v : g === 0 || filled > 0;
-  projUi.detailOpen.set(k, !cur);
+  projUi.detailOpen.set(k, !(projUi.detailOpen.get(k) ?? true));
 }
 
 /** 「全部完成，要写小结吗？」每项目最多提示一次（localStorage 记） */

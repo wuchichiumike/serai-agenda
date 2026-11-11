@@ -119,7 +119,7 @@ function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
   if (r.date) parts.push(t('project.dueShort', { d: mmdd(r.date) }));
   const mood = moodMini(r.mood);
   if (mood) parts.push(mood);
-  // [Project-v2 p2] 进度规则：filledCount==0 不显示进度（只剩日期·心情）
+  // [Project-v2 p2] 数字进度只在有条目已写入时显示（filledCount==0 时环仍然常显）
   if (r.filledCount > 0) parts.push(`<span>${r.doneCount}/${r.filledCount}</span>`);
   const subHtml = parts.join('<span class="prow-sep">·</span>');
   // [Project-redesign p2] 移动列表行左滑露出「归档」；
@@ -134,7 +134,7 @@ function rowHtml(r: ProjRow, activeId: string | null, mobile: boolean): string {
       <span class="prow-title">${recur}${esc(r.title || t('project.untitled'))}</span>
       <span class="prow-sub">${subHtml}</span>
     </span>
-    ${r.filledCount > 0 ? ringSvg(r.doneCount, r.filledCount) : ''}
+    ${ringSvg(r.doneCount, r.filledCount)}
   </button></div>`;
 }
 
@@ -285,7 +285,7 @@ function detailPanel(p: Project, opts: { mobile: boolean }): string {
   const groups = p.groups
     .map((g) => {
       const gf = g.items.filter((x) => x.text.trim() !== '').length;
-      const open = isDetailGroupOpen(id, g.grp, gf);
+      const open = isDetailGroupOpen(id, g.grp);
       // [Project-v2 p2] 组头部 = 衬线纯数字 + 组小标题 input + 折叠计数
       const head = `<div class="pgrp-head">
         <button class="pgrp-fold" data-act="pd-group" data-id="${id}" data-g="${g.grp}" data-filled="${gf}" aria-label="${t('project.groupN', { n: g.grp + 1 })}">

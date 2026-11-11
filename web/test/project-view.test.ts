@@ -210,8 +210,8 @@ describe('桌面 render（左列表 + 右单页纸）', () => {
     expect(html).toContain('data-act="pd-jump"');
     expect(html).toContain('data-row="0-0"');
     expect(html).toContain('class="pgrp-head"');
-    // 组 2/3 全空默认折叠 → 无对应行
-    expect(html).not.toContain('data-row="1-0"');
+    // [Proj-default-open] 组 2/3 也默认展开 → 对应空行渲染
+    expect(html).toContain('data-row="1-0"');
   });
 });
 
@@ -256,10 +256,10 @@ describe('组模型（[Project-v2 p2]）', () => {
     expect(html).toContain('data-bind="project:p1:group:0:title"');
     expect(html).toContain('placeholder="小标题"');
     // ghost 虚行已移除：整页无 data-ghost / pd-ghostrow；
-    // 行 = 真实条目（默认折叠策略：组 0 与有内容的组展开 → 组 0 渲染 5 行）
+    // 行 = 真实条目（[Proj-default-open] 详情各组默认全展开 → 1 组 5 行 + 2/3 组各 3 行 = 11 行）
     expect(html).not.toContain('data-ghost');
     expect(html).not.toContain('pd-ghostrow');
-    expect((html.match(/class="bullet/g) ?? []).length).toBe(5);
+    expect((html.match(/class="bullet/g) ?? []).length).toBe(15);
     expect(html).toContain('data-bind="pitem:p1:0:0:text"');
     expect(html).toContain('data-act="add-pitem"');
     expect(html).toContain('＋ 添加条目');
@@ -268,23 +268,24 @@ describe('组模型（[Project-v2 p2]）', () => {
     // 组 0：2 条已填 / 5 行
     expect(html).toContain('2/5');
   });
-  it('进度规则：filledCount==0 列表行无进度、无环；详情进度带整段隐藏', async () => {
+  it('进度规则：filledCount==0 列表行环仍显示但无数字；详情进度带整段隐藏', async () => {
     const html = await render({ view: 'project' });
     // p5 = filledCount 0 的项目（fixture 扩展见 full({groups: []})）
     const row = html.slice(html.indexOf('data-id="p5"'));
     const sub = row.slice(0, row.indexOf('</button>'));
-    expect(sub).not.toContain('prow-ring');
+    // [Proj-ring-always] 环常显（空环），只是不显示 0/0 数字
+    expect(sub).toContain('prow-ring');
     expect(sub).not.toContain('0/0');
     const detail = await render({ view: 'project', id: 'p5' });
     expect(detail).not.toContain('pd-band');
     // 有真实行后进度带显示且格数 = 真实行数
     const d1 = await render({ view: 'project', id: 'p1' });
     expect((d1.match(/pd-cell/g) ?? []).length).toBe(2); // 用户规则：格数 = 已写入条目数
-    // [Project-v4] 9 条预插空行（全部未写入）→ 进度带 0 格整段隐藏，
-    // 展开的组 0 渲染 3 条真实空行（组 1/2 默认折叠）
+    // [Project-v4] 9 条预插空行（全部未写入）→ 进度带 0 格整段隐藏；
+    // [Proj-default-open] 详情三组默认全展开 → 3 组 × 3 行 = 9 行
     const d6 = await render({ view: 'project', id: 'p6' });
     expect(d6).not.toContain('pd-band');
-    expect((d6.match(/class="bullet/g) ?? []).length).toBe(3);
+    expect((d6.match(/class="bullet/g) ?? []).length).toBe(9);
     expect(d6).not.toContain('data-ghost');
   });
   it('⋯ 菜单：归档 + 删除（真删）两项；归档组详情菜单只留删除', async () => {
