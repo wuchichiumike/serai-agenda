@@ -325,6 +325,8 @@ body.embed .logout-btn { display: none; }
 
 @media (max-width: 768px) {
   :root { --top-h: 56px; --tab-h: 58px; --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+/* [MonthUx-mobile6] iOS 主屏 PWA（无 cover 布局）：底部安全区 env 归零，固定补 34px home indicator 带 */
+html.ios-standalone { --sab: 34px; }
   * { -webkit-tap-highlight-color: transparent; }
   html { background: var(--paper); -webkit-text-size-adjust: 100%; }
   body { font-size: 15px; line-height: 1.45; overscroll-behavior-y: none; }
