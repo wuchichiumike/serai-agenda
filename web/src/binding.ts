@@ -1149,18 +1149,10 @@ export function wire(root: HTMLElement): void {
         }
         return;
       }
-      case 'habit-add': {
-        // [MonthUx 需求⑤] 追加一张习惯卡片（服务端 append idx=max+1，≤4 张）
-        const r = toOp(bind, true, { scope: el.dataset.scope });
-        if (!r) return;
-        sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
-        applyLocal(r);
-        rerender();
-        return;
-      }
+      case 'habit-add':
       case 'habit-remove': {
-        // [MonthUx 需求⑤] 删除卡片（真实行含打卡数据；与清单 del-item 同款即时删除，
-        // 活动页可撤销）
+        // [MonthUx 需求⑤] 卡片新增/删除同款即时提交（append ≤4 张；删除留空洞，
+        // 真实行含打卡数据，与清单 del-item 同款，活动页可撤销）
         const r = toOp(bind, true, { scope: el.dataset.scope });
         if (!r) return;
         sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });

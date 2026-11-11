@@ -11,6 +11,12 @@ import { onLangChange, t } from '../i18n/index.js';
 
 export const BANNER_ID = 'saveBanner';
 
+/** 显隐规则（纯函数）：offline（网络失败退避重试期）显示；saved 隐藏；
+ * saving 不打扰、4xx error 走 toast+回滚，均不弹 banner。 */
+export function shouldShow(status: Status): boolean {
+  return status === 'offline';
+}
+
 export function mount(): void {
   if (typeof document === 'undefined') return;
   let el = document.getElementById(BANNER_ID);
@@ -24,7 +30,7 @@ export function mount(): void {
   const paint = (): void => {
     const node = document.getElementById(BANNER_ID);
     if (!node) return;
-    node.className = last === 'offline' ? 'save-banner show' : 'save-banner';
+    node.className = shouldShow(last) ? 'save-banner show' : 'save-banner';
     node.textContent = t('status.offlineBanner');
   };
   sync.onStatus((s) => {

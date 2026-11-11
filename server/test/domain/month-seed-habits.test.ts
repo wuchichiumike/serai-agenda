@@ -106,9 +106,9 @@ describe('① 读取月视图幂等物化（seedMonthOnRead）', () => {
     expect(pos).toEqual([7, 8, 9]);
   });
 
-  it('非法月份 → ValidationError', () => {
+  it('非法月份 → ValidationError（getMonthView 校验，seed 不重复防御 [MonthUx-clean C6]）', () => {
     const { db } = makeCtx();
-    expect(() => seedMonthOnRead(db, '2026-13', T0)).toThrow(AppError);
+    expect(() => getMonthView(db, '2026-13')).toThrow(AppError);
   });
 
   it('HTTP：GET 两次 → 恒 3 条；todo.delete 后再 GET → 2 条不补种', async () => {
