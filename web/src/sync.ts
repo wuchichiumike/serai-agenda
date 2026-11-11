@@ -29,6 +29,32 @@ let status: Status = 'saved';
 
 const listeners = new Set<(s: Status) => void>();
 
+/**
+ * [MonthUx-fixR456] R6：「存在未确认写入」派生态。
+ * 网络失败/5xx 进 offline（退避重试中）置真并持续为真——期间任何 saving
+ * （重试发起、用户新输入）都不清除；直到某次 flush 成功（saved 确认落库）
+ * 或明确非重试终态（4xx 已 toast+回滚 / 401 批次废弃）才清除。
+ * banner（ui/savebanner.ts）依此显隐，重试未确认期间不再提前隐藏。
+ */
+let unconfirmedWrites = false;
+const unconfListeners = new Set<() => void>();
+
+function setUnconfirmedWrites(v: boolean): void {
+  if (unconfirmedWrites === v) return;
+  unconfirmedWrites = v;
+  for (const fn of [...unconfListeners]) fn();
+}
+
+export function hasUnconfirmedWrites(): boolean {
+  return unconfirmedWrites;
+}
+
+export function onUnconfirmedWrites(fn: () => void): () => void {
+  unconfListeners.add(fn);
+  fn();
+  return () => unconfListeners.delete(fn);
+}
+
 /** 自己发出的 change，SSE 过滤用（保留最近 200 条，docs/06 §3） */
 export const ownChanges = new Set<string>();
 
@@ -109,12 +135,14 @@ async function doFlush(opts: { keepalive?: boolean }): Promise<void> {
     );
     if (res.changeId) remember(res.changeId);
     retryDelay = 1000;
+    setUnconfirmedWrites(false); // [MonthUx-fixR456] R6：确认落库，清除未确认态
     terminal = 'saved';
   } catch (e) {
     const err = e instanceof ApiError ? e : null;
     if (!err || err.code === 'Network' || err.status >= 500) {
       // 网络错误：指数退避重试（1s、2s、4s，最长 30s），状态 offline
       queue.unshift(...batch);
+      setUnconfirmedWrites(true); // [MonthUx-fixR456] R6：存在未确认写入，直至 saved 确认
       terminal = 'offline';
       const delay = retryDelay;
       retryDelay = Math.min(retryDelay * 2, 30000);
@@ -122,8 +150,13 @@ async function doFlush(opts: { keepalive?: boolean }): Promise<void> {
       timer = setTimeout(() => void flush(), delay);
       return;
     }
-    if (err.status === 401) return; // agenda:unauthorized 已派发，main 会切登录页
+    if (err.status === 401) {
+      // agenda:unauthorized 已派发，main 会切登录页；批次废弃，无未确认可言
+      setUnconfirmedWrites(false);
+      return;
+    }
     // 4xx：不重试；toast 服务端 message；回滚到服务端状态
+    setUnconfirmedWrites(false); // [MonthUx-fixR456] R6：明确非重试终态（已回滚），清除
     terminal = 'error';
     toast(err.message || t('toast.saveFailed'));
     store.invalidate([...new Set(batch.map((b) => b.scope))]);

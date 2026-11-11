@@ -1,0 +1,251 @@
+/**
+ * [MonthUx-fixR456] R4/R5 集成回归（t4 评审复现场景，happy-dom + 真实
+ * main/store/sync/refresh/binding/views 模块，仅 mock fetch 与 EventSource）：
+ * - R4a 干净聚焦字段 + 远端同字段更新：invalidate → 重渲染显示服务端新值，
+ *   焦点保留（restoreFocus 不再回放旧值遮住远端）。
+ * - R4b 慢 GET：invalidate 后第 2 次 GET 延迟落地期间用户键入 → 旧快照
+ *   不得盖掉未落库输入（draft 层）；骨架不得替换正在编辑的 DOM；
+ *   编辑按 400ms 防抖正常落库。
+ * - R5 年历跳月 #/month/YYYY-MM-DD：normalize 唯一入口归一 YYYY-MM（旧 hash
+ *   兼容），scope month:YYYY-MM 的 invalidate 触发重取重渲染，与直接
+ *   #/month/2026-11 行为一致。
+ */
+
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/* —— 数据夹具（可变，模拟服务端演进） —— */
+
+let slot9 = 'old';
+let todoText = 'A';
+
+const me = {
+  user: { id: 'u1', name: 'me', role: 'owner' },
+  session: { kind: 'cookie', expiresAt: 0 },
+  tz: 'Asia/Shanghai',
+  today: '2026-11-09',
+};
+
+const dayView = () => ({
+  date: '2026-11-09',
+  grid: '',
+  summary: '',
+  mood: null,
+  weather: null,
+  slots: { '9': slot9 },
+});
+
+const monthView = () => ({
+  month: '2026-11',
+  rate: 0,
+  money: { income: '', expense: '', balance: '', saving: '' },
+  todos: [{ id: 't1', month: '2026-11', text: todoText, done: false, position: 1024 }],
+  habits: [{ month: '2026-11', idx: 0, name: '跑步', checked: [] }],
+  days: [],
+});
+
+const opsRes = (n: number) => ({
+  changeId: `op-${n}`,
+  noop: false,
+  scopes: [],
+  summary: '',
+  created: {},
+  preview: [],
+});
+
+/* —— fetch / EventSource stub —— */
+
+let calls: string[] = [];
+let opsBodies: string[] = [];
+let opsN = 0;
+let daysGets = 0;
+let monthsGets = 0;
+let slowResolve: ((v: unknown) => void) | null = null;
+/** 开启后 days GET（首屏之后）返回未决 Promise，由测试手动放行（模拟慢 GET 旧快照迟到） */
+let slowMode = false;
+
+class MockES {
+  static instances: MockES[] = [];
+  listeners: Record<string, (ev: { data: string }) => void> = {};
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(_url: string) {
+    MockES.instances.push(this);
+  }
+  addEventListener(type: string, cb: (ev: { data: string }) => void): void {
+    this.listeners[type] = cb;
+  }
+  close(): void {}
+  emitChange(scopes: string[]): void {
+    const data = { changeId: `r-${MockES.instances.length}-${scopes.join('/')}`, scopes };
+    this.listeners.change?.({ data: JSON.stringify(data) });
+  }
+}
+
+function ok(data: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => data,
+  } as unknown as Response;
+}
+
+vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
+  const u = String(url);
+  calls.push(u);
+  if (/api\/auth\/me/.test(u)) return ok(me);
+  if (/api\/days\?/.test(u)) return ok([]);
+  if (/api\/days\//.test(u)) {
+    daysGets += 1;
+    if (slowMode && daysGets > 1) {
+      // 未决 Promise，响应体在 resolve 时刻取 slot9（键入只改 DOM 不改夹具 → 旧快照）
+      return new Promise((r) => {
+        slowResolve = () => r(ok(dayView()));
+      });
+    }
+    return ok(dayView());
+  }
+  if (/api\/months\//.test(u)) {
+    monthsGets += 1;
+    return ok(monthView());
+  }
+  if (/api\/ops/.test(u)) {
+    opsBodies.push(String(init?.body ?? ''));
+    return ok(opsRes(++opsN));
+  }
+  if (/api\/agent\/status/.test(u)) return ok({ mode: 'rules', name: '规则' });
+  if (/api\/agent\/conversations/.test(u)) return ok({ id: 'conv1', messages: [] });
+  return ok({});
+}));
+vi.stubGlobal('EventSource', MockES);
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+async function boot(hash: string): Promise<void> {
+  document.body.innerHTML = '<div id="root"></div>';
+  calls = [];
+  opsBodies = [];
+  opsN = 0;
+  daysGets = 0;
+  monthsGets = 0;
+  slowResolve = null;
+  MockES.instances = [];
+  window.location.hash = hash;
+  vi.resetModules();
+  await import('../src/main.js');
+  await vi.waitFor(
+    () => {
+      const v = document.getElementById('view');
+      expect(v).toBeTruthy();
+      expect(v!.innerHTML).toContain('sheet');
+    },
+    { timeout: 2000, polling: 10 },
+  );
+}
+
+function emitChange(scopes: string[]): void {
+  expect(MockES.instances.length).toBeGreaterThan(0);
+  MockES.instances[MockES.instances.length - 1]!.emitChange(scopes);
+}
+
+const slotEl = (): HTMLInputElement =>
+  document.querySelector<HTMLInputElement>('[data-bind="slot:2026-11-09:9"]')!;
+const todoEl = (): HTMLInputElement =>
+  document.querySelector<HTMLInputElement>('[data-bind="todo:t1:text"]')!;
+
+beforeEach(() => {
+  slot9 = 'old';
+  todoText = 'A';
+  slowMode = false;
+});
+
+describe('main 集成（真实模块 + mock fetch/EventSource）', () => {
+  it('R4a：干净聚焦 + 远端同字段更新 → 重渲染显示远端新值，焦点保留', async () => {
+    await boot('#/day/2026-11-09');
+    const el = slotEl();
+    expect(el.value).toBe('old');
+    el.focus();
+    el.setSelectionRange(3, 3);
+
+    slot9 = 'remote'; // 远端把同字段改了
+    emitChange(['day:2026-11-09']);
+
+    await vi.waitFor(
+      () => {
+        const e2 = slotEl();
+        expect(e2.value).toBe('remote'); // 不被旧值回放遮住
+        expect(document.activeElement).toBe(e2); // 焦点保留
+        expect(e2.selectionStart).toBe(6); // 光标末尾
+      },
+      { timeout: 1500, polling: 10 },
+    );
+    expect(daysGets).toBeGreaterThanOrEqual(2); // 失效后自动重取
+  });
+
+  it('R4b：慢 GET 期间键入 → 旧快照落地不盖输入；骨架不替换编辑中 DOM；编辑落库', async () => {
+    slowMode = true;
+    await boot('#/day/2026-11-09');
+    const el = slotEl();
+    el.focus();
+    el.setSelectionRange(3, 3);
+
+    emitChange(['day:2026-11-09']); // 第 2 次 GET 在途（延迟落地）
+    await sleep(40);
+    expect(slotEl()).toBe(el); // 编辑中的 DOM 原样在场
+    el.value = 'oldX';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+
+    await sleep(170); // 越过骨架阈值（150ms）
+    expect(document.querySelector('#view .skeleton')).toBeNull(); // 后台更新不出骨架
+
+    slowResolve!(); // 旧快照（服务端 'old'）迟到落地
+    await vi.waitFor(
+      () => {
+        const e2 = slotEl();
+        expect(e2.value).toBe('oldX'); // 不回落旧快照
+        expect(document.activeElement).toBe(e2);
+        expect(e2.selectionStart).toBe(4);
+      },
+      { timeout: 1500, polling: 10 },
+    );
+    await vi.waitFor(
+      () => {
+        expect(opsBodies.some((b) => b.includes('oldX'))).toBe(true); // 400ms 防抖落库
+      },
+      { timeout: 1500, polling: 20 },
+    );
+  });
+
+  it('R5：跳月 #/month/2026-11-01 归一为 YYYY-MM，month:2026-11 失效自动重取重渲染（与直链一致）', async () => {
+    // 年历 goto-month 传整日期：旧 hash 兼容 + 唯一入口归一
+    await boot('#/month/2026-11-01');
+    expect(window.location.hash).toBe('#/month/2026-11');
+    expect(calls.some((c) => /api\/months\/2026-11$/.test(c))).toBe(true);
+    expect(todoEl().value).toBe('A');
+
+    const n = monthsGets;
+    todoText = 'B'; // 远端改动
+    emitChange(['month:2026-11']);
+    await vi.waitFor(
+      () => {
+        expect(monthsGets).toBeGreaterThan(n); // scope 匹配 → 重取
+        expect(todoEl().value).toBe('B'); // 自动重渲染
+      },
+      { timeout: 1500, polling: 10 },
+    );
+
+    // 直接 #/month/2026-11：行为一致
+    todoText = 'A';
+    await boot('#/month/2026-11');
+    const m = monthsGets;
+    todoText = 'C';
+    emitChange(['month:2026-11']);
+    await vi.waitFor(
+      () => {
+        expect(monthsGets).toBeGreaterThan(m);
+        expect(todoEl().value).toBe('C');
+      },
+      { timeout: 1500, polling: 10 },
+    );
+  });
+});

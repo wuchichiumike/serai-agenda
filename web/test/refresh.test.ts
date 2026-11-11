@@ -9,9 +9,15 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { makeInvalidateHandler } from '../src/refresh.js';
+import {
+  affectsRoute,
+  makeInvalidateHandler,
+  monthKeyOf,
+  routeScopes,
+} from '../src/refresh.js';
 import type { RefreshDeps } from '../src/refresh.js';
 import type { Route } from '../src/router.js';
+import { monthKeyOf as viewMonthKeyOf } from '../src/views/month.js';
 
 function makeDeps(over: Partial<RefreshDeps> = {}): { deps: RefreshDeps; order: string[] } {
   const order: string[] = [];
@@ -110,5 +116,43 @@ describe('refresh.makeInvalidateHandler（需求④ 多设备自动刷新）', (
     });
     makeInvalidateHandler(deps)(['month:2026-11']);
     expect(order).toEqual(['render:month']);
+  });
+});
+
+describe('R5：月路由 scope 归一（年历跳月 YYYY-MM-DD ↔ month:YYYY-MM）', () => {
+  it('monthKeyOf 与 views/month.ts 的 monthKeyOf 同一标准键', () => {
+    for (const d of ['2026-11', '2026-11-01', '2026-11-30', '2027-1-05']) {
+      expect(monthKeyOf(d)).toBe(viewMonthKeyOf({ view: 'month', date: d }, '2026-11-09'));
+    }
+  });
+
+  it('routeScopes：month 路由日期归一为 month:YYYY-MM', () => {
+    expect(routeScopes({ view: 'month', date: '2026-11-01' })).toEqual(['month:2026-11']);
+    expect(routeScopes({ view: 'month', date: '2026-11' })).toEqual(['month:2026-11']);
+    expect(routeScopes({ view: 'month' })).toEqual([]);
+  });
+
+  it('affectsRoute：跳月路由收到 month:YYYY-MM 失效 → 命中（重渲染触发条件）', () => {
+    expect(affectsRoute({ view: 'month', date: '2026-11-01' }, ['month:2026-11'])).toBe(true);
+    expect(affectsRoute({ view: 'month', date: '2026-11' }, ['month:2026-11'])).toBe(true);
+    expect(affectsRoute({ view: 'month', date: '2026-11' }, ['month:2026-12'])).toBe(false);
+    // day 路由核对：整日期 scope 精确命中
+    expect(affectsRoute({ view: 'day', date: '2026-11-09' }, ['day:2026-11-09'])).toBe(true);
+    expect(affectsRoute({ view: 'day', date: '2026-11-09' }, ['day:2026-12-25'])).toBe(false);
+  });
+
+  it('makeInvalidateHandler + 真实 affectsRoute：YYYY-MM-DD 路由对 month:YYYY-MM 失效自动重渲染', () => {
+    const rendered: Route[] = [];
+    const handler = makeInvalidateHandler({
+      currentRoute: () => ({ view: 'month', date: '2026-11-01' }),
+      renderRoute: (r) => void rendered.push(r),
+      flush: () => Promise.resolve(),
+      focusedScope: () => null,
+      affectsRoute,
+    });
+    handler(['month:2026-11']);
+    expect(rendered.length).toBe(1);
+    handler(['month:2026-12']);
+    expect(rendered.length).toBe(1); // 非本月的远端改动不触发
   });
 });

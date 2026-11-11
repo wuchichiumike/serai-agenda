@@ -124,6 +124,78 @@ describe('savebanner（需求③：offline 保存失败 banner）', () => {
     banner.mount();
     expect(document.querySelectorAll('#saveBanner').length).toBe(1);
   });
+
+  it('R6：重试发起转 saving（在途未确认）banner 保持显示，flush 确认 saved 才隐藏', async () => {
+    const { sync, banner } = await fresh();
+    banner.mount();
+    let resolvePost: (v: unknown) => void = () => {};
+    post.mockRejectedValueOnce(new Error('net down'));
+    post.mockImplementationOnce(() => new Promise((r) => { resolvePost = r; }));
+    sync.enqueue(OP, { scope: 'day:2026-11-09', debounceMs: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el()!.className).toBe('save-banner show'); // offline
+    await vi.advanceTimersByTimeAsync(1000); // 1s 退避后重试发起 → saving
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(el()!.className).toBe('save-banner show'); // 在途未确认：不提前隐藏
+    resolvePost(OK);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el()!.className).toBe('save-banner'); // 确认落库才隐藏
+  });
+
+  it('R6：离线期间新输入（saving）与重复失败均保持显示', async () => {
+    const { sync, banner } = await fresh();
+    banner.mount();
+    post.mockRejectedValue(new Error('net down'));
+    sync.enqueue(OP, { scope: 'day:2026-11-09', debounceMs: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el()!.className).toBe('save-banner show'); // offline
+    sync.enqueue({ ...OP, hour: 10 } as never, { scope: 'day:2026-11-09', debounceMs: 0 });
+    expect(el()!.className).toBe('save-banner show'); // 新输入 → saving，未确认保持
+    await vi.advanceTimersByTimeAsync(0); // 入队即时续发 → 再失败
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(el()!.className).toBe('save-banner show');
+    await vi.advanceTimersByTimeAsync(2000); // 2s 退避 → 再失败
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(el()!.className).toBe('save-banner show');
+  });
+
+  it('R6：正常保存路径（saving→saved）banner 全程不闪现', async () => {
+    const { sync, banner } = await fresh();
+    banner.mount();
+    const seen: string[] = [];
+    sync.onStatus(() => seen.push(el()!.className));
+    sync.enqueue(OP, { scope: 'day:2026-11-09', debounceMs: 0 });
+    await vi.advanceTimersByTimeAsync(0); // saving → saved
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((c) => !c.includes('show'))).toBe(true);
+    expect(el()!.className).toBe('save-banner');
+  });
+
+  it('R6：offline 后重试遇 4xx（明确非重试终态，已回滚）→ 清除未确认态并隐藏', async () => {
+    const { sync, banner } = await fresh();
+    banner.mount();
+    post.mockRejectedValueOnce(new Error('net down'));
+    post.mockRejectedValueOnce(new ApiErrorCtor('ValidationError', 400, '校验失败'));
+    sync.enqueue(OP, { scope: 'day:2026-11-09', coalesceKey: 'slots:2026-11-09/9', debounceMs: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el()!.className).toBe('save-banner show');
+    await vi.advanceTimersByTimeAsync(1000); // 重试 → 4xx
+    expect(el()!.className).toBe('save-banner');
+    const { toast } = await import('../src/ui/toast.js');
+    expect(toast).toHaveBeenCalledWith('校验失败'); // 既有 4xx 行为不变
+  });
+
+  it('R6：hasUnconfirmedWrites 派生态与 banner 显隐一致（saved 起 false，offline true，确认清）', async () => {
+    const { sync } = await fresh();
+    expect(sync.hasUnconfirmedWrites()).toBe(false);
+    post.mockRejectedValue(new Error('net down'));
+    sync.enqueue(OP, { scope: 'day:2026-11-09', debounceMs: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.hasUnconfirmedWrites()).toBe(true);
+    post.mockRejectedValueOnce(new ApiErrorCtor('Conflict', 409, '冲突'));
+    await vi.advanceTimersByTimeAsync(60_000); // 退避链最终 4xx
+    expect(sync.hasUnconfirmedWrites()).toBe(false);
+  });
 });
 
 describe('staleHint 移除（需求②）+ 新 key 七目录齐全（需求③）', () => {

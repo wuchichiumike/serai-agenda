@@ -6,7 +6,6 @@
 import './styles.css';
 
 import {
-  addDays,
   parseYmd,
   weekdaySundayFirst,
 } from '@serai-agenda/shared/dates';
@@ -17,7 +16,14 @@ import * as embed from './embed.js';
 import * as login from './login.js';
 import * as activity from './panels/activity.js';
 import * as chat from './panels/chat.js';
-import { makeInvalidateHandler } from './refresh.js';
+import {
+  affectsRoute,
+  captureFocus,
+  makeInvalidateHandler,
+  monthKeyOf,
+  noteInput,
+  restoreFocus,
+} from './refresh.js';
 import * as router from './router.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
@@ -191,90 +197,23 @@ function localizeShell(): void {
 }
 
 let viewEl: HTMLElement | null = null;
+// [MonthUx-fixR456] R4：渲染代号（generation）。每次 renderRoute 递增；invalidate →
+// 自动重渲染会让在途旧渲染的响应落地时代号不匹配而作废，禁止旧快照覆盖新输入。
 let renderToken = 0;
 
 function normalize(r: router.Route): router.Route {
   const today = store.me()?.today ?? '';
   if (r.view === 'day' && !r.date) return { view: r.view, date: today };
   if (r.view === 'month' && !r.date) return { view: r.view, date: today.slice(0, 7) };
+  // [MonthUx-fixR456] R5：唯一入口把月路由日期归一为 YYYY-MM（标准键与
+  // views/month.ts monthKeyOf 一致；年历 goto-month 传 YYYY-MM-DD），旧 hash 兼容。
+  if (r.view === 'month' && r.date) {
+    const k = monthKeyOf(r.date);
+    if (k && k !== r.date) return { view: r.view, date: k };
+  }
   if ((r.view === 'yearly' || r.view === 'cards' || r.view === 'review') && !r.date)
     return { view: r.view, date: today.slice(0, 4) };
   return r;
-}
-
-interface FocusInfo {
-  bind: string;
-  value: string;
-  start: number;
-  end: number;
-}
-
-function captureFocus(): FocusInfo | null {
-  const el = document.activeElement;
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    const bind = el.dataset.bind;
-    if (bind)
-      return { bind, value: el.value, start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 };
-  }
-  return null;
-}
-
-function restoreFocus(root: HTMLElement, f: FocusInfo | null): void {
-  if (!f) return;
-  const sel = `[data-bind="${(window.CSS && CSS.escape && CSS.escape(f.bind)) || f.bind.replace(/"/g, '\\"')}"]`;
-  const el = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(sel);
-  if (!el) return;
-  el.focus();
-  el.value = f.value; // 保留正在输入的内容
-  try {
-    el.setSelectionRange(f.start, f.end);
-  } catch {
-    /* date 等类型不支持 selection */
-  }
-}
-
-function affectsRoute(r: router.Route, scopes: string[]): boolean {
-  if (r.view === 'activity') return true;
-  if (r.view === 'calendar') return scopes.some((s) => s.startsWith('day:'));
-  if (r.view === 'day' && r.date) {
-    const p = parseYmd(r.date);
-    if (p) {
-      const dow = weekdaySundayFirst(p.year, p.month, p.day);
-      const sun = addDays(r.date, -dow) ?? r.date;
-      const sat = addDays(sun, 6) ?? sun;
-      for (const s of scopes) {
-        if (s.startsWith('day:')) {
-          const d = s.slice(4);
-          if (sun <= d && d <= sat) return true;
-        }
-      }
-    }
-  }
-  const own = routeScopes(r);
-  return scopes.some((s) => own.includes(s));
-}
-
-function routeScopes(r: router.Route): string[] {
-  switch (r.view) {
-    case 'day':
-      return r.date ? [`day:${r.date}`] : [];
-    case 'month':
-      return r.date ? [`month:${r.date}`] : [];
-    case 'yearly':
-    case 'cards':
-    case 'review':
-      return r.date ? [`year:${r.date}`] : [];
-    case 'project':
-      return r.id
-        ? [`project:${r.id}`, 'projects', 'projects:archived']
-        : ['projects', 'projects:archived'];
-    case 'calendar':
-      return ['calendar:marks'];
-    case 'activity':
-      return ['changes'];
-    case 'settings':
-      return [];
-  }
 }
 
 async function renderRoute(raw: router.Route, isNav = false): Promise<void> {
@@ -292,7 +231,17 @@ async function renderRoute(raw: router.Route, isNav = false): Promise<void> {
   const token = ++renderToken;
   const focus = captureFocus();
   const skel = setTimeout(() => {
-    if (renderToken === token) view.innerHTML = viewSkeleton(r.view);
+    if (renderToken !== token) return;
+    // [MonthUx-fixR456] R4：后台更新（自动刷新）不得用骨架替换正在编辑的 DOM——
+    // 输入框连字一起被清掉；前台导航渲染照旧出骨架。
+    const act = document.activeElement;
+    if (
+      act instanceof HTMLElement &&
+      view.contains(act) &&
+      (act instanceof HTMLInputElement || act instanceof HTMLTextAreaElement)
+    )
+      return;
+    view.innerHTML = viewSkeleton(r.view);
   }, 150);
   let html: string;
   try {
@@ -486,6 +435,18 @@ function mountShell(): void {
   });
 
   if (viewEl) binding.wire(viewEl);
+  // [MonthUx-fixR456] R4：draft 跟踪（与 binding 的写入管线并行的只读记录）——
+  // 每次输入按 data-bind 记下最新值，restoreFocus 据此在迟到旧快照落地时保住编辑。
+  viewEl?.addEventListener('input', (e) => {
+    const el = e.target;
+    if (
+      el instanceof HTMLTextAreaElement ||
+      (el instanceof HTMLInputElement && el.type !== 'checkbox')
+    ) {
+      const bind = el.dataset.bind;
+      if (bind) noteInput(bind, el.value);
+    }
+  });
   binding.setRerender(() => void renderRoute(router.currentRoute()));
 
   /* —— 手机版外壳：顶栏导航 / tab bar / FAB / 更多 sheet / 滑动切页 —— */

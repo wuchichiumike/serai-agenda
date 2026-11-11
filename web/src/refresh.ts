@@ -1,13 +1,167 @@
 /**
- * [MonthUx-sync] 多设备自动刷新（需求④，docs/06 §3）。
+ * [MonthUx-sync] 多设备自动刷新（需求④，docs/06 §3）+ [MonthUx-fixR456] 焦点/draft 分层。
+ *
  * SSE change → store.invalidate(scopes) 后当前视图自动重渲染：
  * - 焦点在被失效 scope 的输入框内 → 先等 sync.flush() 把未落库的编辑发出去，
- *   再重渲染（输入内容与光标由 main.captureFocus/restoreFocus 恢复，不丢字）；
+ *   再重渲染；
  * - 其余情况沿用 affectsRoute 判定，受影响即重渲染。
- * 原聚焦输入框旁的「有新的修改」手动刷新小提示已删除（需求②），也不提供其它手动刷新入口。
+ * 不提供手动刷新入口（原「有新的修改」提示已删除，需求②）。
+ *
+ * [MonthUx-fixR456] R4：焦点/光标恢复与 draft 覆盖拆成两层（restoreFocus）——
+ * 干净聚焦字段采用服务端新值（远端更新不被旧值遮住），脏字段按最新 draft
+ * 恢复（慢 GET 迟到的旧快照不得盖掉未落库输入）；渲染代号（renderToken，
+ * main.ts）使 invalidate 期间落地的高架旧响应作废。
  */
 
+import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
 import type { Route } from './router.js';
+
+/* —— 路由 → scope 归一化（R5）—— */
+
+/**
+ * 月视图标准键：与 views/month.ts 的 monthKeyOf 同一标准（YYYY-MM，
+ * 接受 YYYY-MM-DD 入参取前 7 位——年历 goto-month 传整日期）。
+ */
+export function monthKeyOf(date: string | undefined): string {
+  return (date ?? '').slice(0, 7);
+}
+
+export function routeScopes(r: Route): string[] {
+  switch (r.view) {
+    case 'day':
+      return r.date ? [`day:${r.date}`] : [];
+    case 'month': {
+      const k = monthKeyOf(r.date);
+      return k ? [`month:${k}`] : [];
+    }
+    case 'yearly':
+    case 'cards':
+    case 'review':
+      return r.date ? [`year:${r.date}`] : [];
+    case 'project':
+      return r.id
+        ? [`project:${r.id}`, 'projects', 'projects:archived']
+        : ['projects', 'projects:archived'];
+    case 'calendar':
+      return ['calendar:marks'];
+    case 'activity':
+      return ['changes'];
+    case 'settings':
+      return [];
+  }
+}
+
+export function affectsRoute(r: Route, scopes: string[]): boolean {
+  if (r.view === 'activity') return true;
+  if (r.view === 'calendar') return scopes.some((s) => s.startsWith('day:'));
+  if (r.view === 'day' && r.date) {
+    const p = parseYmd(r.date);
+    if (p) {
+      const dow = weekdaySundayFirst(p.year, p.month, p.day);
+      const sun = addDays(r.date, -dow) ?? r.date;
+      const sat = addDays(sun, 6) ?? sun;
+      for (const s of scopes) {
+        if (s.startsWith('day:')) {
+          const d = s.slice(4);
+          if (sun <= d && d <= sat) return true;
+        }
+      }
+    }
+  }
+  const own = routeScopes(r);
+  return scopes.some((s) => own.includes(s));
+}
+
+/* —— 焦点 / draft 两层恢复（R4）—— */
+
+export interface FocusInfo {
+  bind: string;
+  value: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * 脏字段登记：data-bind → 用户最新输入（委托 input 监听写入）。
+ * 重渲染落地后，服务端值 == draft 即视为已确认并清除；否则 draft 继续
+ * 覆盖渲染值——旧快照/迟到响应永远盖不掉未落库的编辑。
+ */
+const drafts = new Map<string, string>();
+
+export function noteInput(bind: string, value: string): void {
+  drafts.set(bind, value);
+}
+
+export function hasDraft(bind: string): boolean {
+  return drafts.has(bind);
+}
+
+function editableActive(): HTMLInputElement | HTMLTextAreaElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null;
+}
+
+/** 渲染前记录焦点输入框（data-bind + 值 + 光标） */
+export function captureFocus(): FocusInfo | null {
+  const el = editableActive();
+  if (el) {
+    const bind = el.dataset.bind;
+    if (bind)
+      return { bind, value: el.value, start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 };
+  }
+  return null;
+}
+
+function setSel(
+  el: HTMLInputElement | HTMLTextAreaElement,
+  start: number,
+  end: number,
+): void {
+  try {
+    el.setSelectionRange(start, end);
+  } catch {
+    /* date 等类型不支持 selection */
+  }
+}
+
+/**
+ * 渲染后恢复。两层语义（R4）：
+ * 1. 脏字段（draft 存在）：按最新 draft 覆盖渲染值，光标置 draft 末尾；
+ *    服务端值 == draft（编辑已确认落库）时清除 draft，光标按捕获位置精确恢复。
+ * 2. 干净字段（无 draft）：服务端新值 ≠ 捕获值说明远端更新过该字段——采用
+ *    服务端值（不再回放旧值遮住远端），光标移到末尾；值未变则精确恢复光标。
+ * data-bind 精确匹配：远端删行后元素不存在即放弃，绝不把旧输入写进其他绑定。
+ */
+export function restoreFocus(root: HTMLElement, f: FocusInfo | null): void {
+  if (!f) return;
+  const sel = `[data-bind="${(window.CSS && CSS.escape && CSS.escape(f.bind)) || f.bind.replace(/"/g, '\\"')}"]`;
+  const el = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(sel);
+  if (!el) return;
+  const draft = drafts.get(f.bind);
+  if (draft !== undefined) {
+    if (el.value === draft) {
+      drafts.delete(f.bind); // 已确认落库：draft 让位给正常恢复路径
+      el.focus();
+      setSel(el, f.start, f.end);
+    } else {
+      el.value = draft; // 未确认：最新输入覆盖旧快照
+      el.focus();
+      setSel(el, draft.length, draft.length);
+    }
+    return;
+  }
+  if (el.value !== f.value) {
+    // 干净聚焦 + 服务端值已变（远端更新）：采用服务端值
+    el.focus();
+    const n = el.value.length;
+    setSel(el, n, n);
+    return;
+  }
+  el.focus();
+  setSel(el, f.start, f.end);
+}
+
+/* —— 失效 → 自动重渲染调度 —— */
 
 export interface RefreshDeps {
   /** 当前路由（重渲染时刻重新取——flush 期间用户可能已导航） */
@@ -32,7 +186,7 @@ export function makeInvalidateHandler(deps: RefreshDeps): (scopes: string[]) => 
     const focusScope = deps.focusedScope();
     if (focusScope && scopes.includes(focusScope)) {
       // 正在输入的框其 scope 被别的来源改了：编辑先落库，再自动重渲染；
-      // flush 失败（offline 退避期）同样重渲染——restoreFocus 保住输入中的文字
+      // flush 失败（offline 退避期）同样重渲染——draft 层保住输入中的文字
       const done = (): void => rerenderIfAffected(scopes);
       void deps.flush().then(done, done);
       return;
