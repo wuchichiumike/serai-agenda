@@ -37,6 +37,23 @@
             || !/Safari\//.test(ua);
           if (s) document.documentElement.classList.add('ios-pwa');
         })();
+        // [MonthUx-mobile9 取证] ?dbg=1 显示环境诊断浮层（临时，取证后移除）
+        if (location.search.indexOf('dbg') >= 0) {
+          document.addEventListener('DOMContentLoaded', function () {
+            var d = document.createElement('pre');
+            d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;color:#000;font:12px/1.6 monospace;padding:14px;white-space:pre-wrap;margin:0';
+            var cs = getComputedStyle(document.documentElement);
+            d.textContent =
+              'UA: ' + navigator.userAgent +
+              '\nstandalone属性: ' + navigator.standalone +
+              '\ndisplay-mode查询: ' + (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) +
+              '\nUA无Safari标记: ' + !/Safari\//.test(navigator.userAgent) +
+              '\nhtml类: [' + document.documentElement.className + ']' +
+              '\n--sab计算值: ' + cs.getPropertyValue('--sab') +
+              '\ninnerHeight/screen.height: ' + window.innerHeight + '/' + (window.screen && window.screen.height);
+            document.body.appendChild(d);
+          });
+        }
       })();
     </script>
   </head>
