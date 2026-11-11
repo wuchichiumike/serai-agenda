@@ -4,7 +4,7 @@
  * months 行不存在则建行，并把该月 todos 补到 TODO_SEED_MIN 条真实空行；
  * months 行已存在 = 已物化，之后不再补种（todo.delete 删行尊重用户删除）。
  * [MonthUx 需求⑤] habits 返回真实行数组（最多 4 张，允许 idx 空洞）；
- * 无真实行时合成 1 张 idx0 默认卡。
+ * [MonthUx-fixR1] 默认 1 张 = 读取物化时种入的 idx0 真实行，读取层零合成。
  */
 
 import { randomUUID } from 'node:crypto';
@@ -29,8 +29,11 @@ export function monthGridRange(month: string): { from: string; to: string } {
 /**
  * 读取时物化（docs/03 §2 [MonthUx]）：months 行是「已物化」标记——
  * 行不存在 → 建行 + 该月 todos 补到 TODO_SEED_MIN 条空 text 真实行
- * （uuid、position 接续现有最大值、updated_at=now）；行已存在 → 零写入。
- * 因此重复 GET 不重复种，todo.delete 之后也不自动补种。
+ * （uuid、position 接续现有最大值、updated_at=now）+ habits 补 1 条 idx0 默认行
+ * （[MonthUx-fixR1] 默认习惯卡实条化：name 空、checked=[]；此前是读取层虚拟合成，
+ * 与 planHabitAdd 按真实行算 max 互踩——habit.add 的新卡落 idx0 顶掉虚拟默认，
+ * 用户点「新增」后仍只见 1 张）。行已存在 → 零写入。
+ * 因此重复 GET 不重复种，todo.delete / habit.delete 之后也不自动补种。
  * 不写 changes、不发 SSE：这是视图物化，不是用户编辑。
  */
 export function seedMonthOnRead(db: DatabaseSync, month: string, now: number): void {
@@ -40,6 +43,11 @@ export function seedMonthOnRead(db: DatabaseSync, month: string, now: number): v
   db.prepare(
     `INSERT INTO months(month, rate, income, expense, balance, saving, updated_at)
      VALUES (?, 0, '', '', '', '', ?)`,
+  ).run(month, now);
+  // [MonthUx-fixR1] 默认习惯卡真实行（months 行守卫已保证只种一次；OR IGNORE 双保险）
+  db.prepare(
+    `INSERT OR IGNORE INTO habits(month, idx, name, checked, updated_at)
+     VALUES (?, 0, '', '[]', ?)`,
   ).run(month, now);
   const agg = db
     .prepare(
@@ -88,8 +96,8 @@ export function getMonthView(db: DatabaseSync, month: string): MonthView {
       checked: [...new Set(checked)].sort((a, b) => a - b),
     };
   });
-  // [MonthUx 需求⑤] 预设 1 张：仅当无真实行时合成 idx0 默认卡（不写库）
-  if (habits.length === 0) habits.push({ month, idx: 0, name: '', checked: [] });
+  // [MonthUx-fixR1] 读取层不再虚拟合成默认卡：habits 一律真实行
+  // （默认卡由 seedMonthOnRead 物化 + 迁移 011 回填；全删后视图 0 张，尊重用户删除）
 
   const grid = sharedGridRange(month)!;
   const days = getDayBriefs(db, grid.from, grid.to);

@@ -60,7 +60,7 @@
 | --- | --- |
 | `GET /api/days/:date` | `DayView`：`{ date, grid, summary, mood, weather, slots: Record<hour, string> }` |
 | `GET /api/days?from=&to=` | `DayBrief[]`：`{ date, slots: [hour, text][] , hasContent }`；区间最长 62 天；用于周条和月格 |
-| `GET /api/months/:month` | `MonthView`：`{ month, rate, money: {income,expense,balance,saving}, todos: Todo[], habits: Habit[], days: DayBrief[] }`；`days` 覆盖 42 格网格（周日起始）的完整区间；[MonthUx] 读取时幂等物化 ≥3 条真实 todo（02 §5 注），`habits` 返回真实行数组（按 idx 升序、允许空洞），无真实行时合成 1 张 idx0 默认卡 |
+| `GET /api/months/:month` | `MonthView`：`{ month, rate, money: {income,expense,balance,saving}, todos: Todo[], habits: Habit[], days: DayBrief[] }`；`days` 覆盖 42 格网格（周日起始）的完整区间；[MonthUx] 读取时幂等物化 ≥3 条真实 todo（02 §5 注），`habits` 返回真实行数组（按 idx 升序、允许空洞）；[MonthUx-fixR1] 预设的 1 张默认卡 = 物化时种入的 idx0 真实行，读取层零合成（全删后视图 0 张） |
 | `GET /api/years/:year` | `YearView`：`{ year, planRate, notes, sentence, moments, momentsRate, wish: ListItem[], travel: ListItem[], shopping: ListItem[], readings: Reading[], movies: Movie[], stats: YearStats }` |
 | `GET /api/projects` | `ProjectBrief[]`：`{ id, title, priority, date, doneCount, filledCount }`，按 position 排序，不含已删除项目。`?archived=1` 返回归档组（软删未清除行，[SolAudit-B][Project-redesign p2]，`routes/read.ts`；docs 原缺此参数） |
 | `GET /api/projects/:id` | `Project`：完整字段加 `groups: ProjectGroup[]`（`{ grp, title, items: [{ grp, idx, text, done }] }`，组按 grp 升序、组内按 idx 升序、允许空洞；[SolAudit-B][Project-v2 二期§1] 替换旧 `items: ProjectItem[3][5]` 形状，归档项另含 `archived: true`） |

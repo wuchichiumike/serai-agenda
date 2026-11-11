@@ -60,7 +60,7 @@ describe('读取路由（docs/04 §3）', () => {
     };
     expect(view.month).toBe('2026-11');
     expect(view.days.length).toBe(42);
-    // [MonthUx 需求⑤] 无真实习惯行 → 合成 1 张默认卡（不再是固定两张）
+    // [MonthUx-fixR1] GET 物化 1 张 idx0 真实默认卡（读取层零合成；不再是固定两张）
     expect(view.habits.length).toBe(1);
     // [MonthUx 需求①] GET 时物化 3 条真实 TO DO 空行
     expect(view.todos.length).toBe(3);

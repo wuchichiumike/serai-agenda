@@ -254,7 +254,7 @@ CREATE TABLE proposals (
 ## 3. 不变量
 
 1. `slots` 只存非空文本，hour ∈ [5, 24]。
-2. `days`、`months`、`years`、`habits` 行按需创建（upsert），全默认值的行可以存在。读取时，行不存在等价于全默认值。[MonthUx 需求①] 例外：`GET /api/months/:m` 读取时幂等物化——`months` 行不存在则建行（该行 = 已物化标记），并把该月 `todos` 补到 `TODO_SEED_MIN` 条空 text 真实行（uuid、position 接续）；已物化月份不再补种（`todo.delete` 尊重用户删除）。不写 changes、不发 SSE。迁移 009 为无 todos 的既有月份补 3 条空行。
+2. `days`、`months`、`years`、`habits` 行按需创建（upsert），全默认值的行可以存在。读取时，行不存在等价于全默认值。[MonthUx 需求①] 例外：`GET /api/months/:m` 读取时幂等物化——`months` 行不存在则建行（该行 = 已物化标记），并把该月 `todos` 补到 `TODO_SEED_MIN` 条空 text 真实行（uuid、position 接续）+ `habits` 种 1 条 idx0 默认真实行（name 空、checked=[]，[MonthUx-fixR1] 默认卡实条化：读取层零合成，此前虚拟默认卡与 `habit.add` 的 append idx=max+1 互踩）；已物化月份不再补种（`todo.delete` / `habit.delete` 全删后 0 张均被尊重）。不写 changes、不发 SSE。迁移 009 为无 todos 的既有月份补 3 条空行；迁移 011 为已物化且零 habits 的月份补 idx0 默认行。
 3. ~~每个 `projects` 行恰好有 15 个 `project_items` 行（3 组 × 5 个）。由 `project.create` 一次性插入，之后只更新、不增删。~~ [SolAudit-C 2026-11-10：此不变量自 v6（006_project_groups）起**废止**，PROJECT-REDESIGN §2 已宣布；现势（Project-v4 6a1e630）为——`project.create` 预插 3 组 × 每组 3 条空条目（9 行 items + 3 行 groups）作为**创建基线**；组数与条目数可增删（group.add / item.add / item.remove），grp/idx 仅要求非负、允许空洞（UI 按 idx 升序跳过空洞渲染）。9 行不是永久总数。]
 4. `habits.checked` 是去重后的升序 JSON 数组，元素 ∈ [1, 该月天数]。
 5. 已软删除的项目（`deleted_at` 不为空）不出现在任何读视图中，只能通过撤销恢复。

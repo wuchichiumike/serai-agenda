@@ -223,7 +223,7 @@ describe('迁移 006（v5 老库 → v8 全链，006 段语义）', () => {
           `INSERT INTO project_items(project_id, grp, idx, text, done, updated_at) VALUES ('p1', ?, ?, ?, 0, 1)`,
         ).run(g, i, `老${g}-${i}`);
 
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 5, to: 10 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 5, to: 11 });
     // 15 行数据原样（007 只清空行，全有文本 → 保留；008 补齐 idx 0..2 全部已存在 → 零写入）
     const rows = db
       .prepare('SELECT grp, idx, text FROM project_items WHERE project_id = ? ORDER BY grp, idx')
@@ -258,7 +258,7 @@ describe('迁移 006（v5 老库 → v8 全链，006 段语义）', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM project_items').get()).toEqual({ n: 0 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM project_groups').get()).toEqual({ n: 0 });
     // 幂等重放
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 10, to: 10 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
     db.close();
   });
 });
@@ -297,7 +297,7 @@ describe('迁移 008（[Project-v4] v7 库每组补齐 idx 0/1/2 空行）', () 
 
   it('v7 库 → 补跑 008：每组补齐到含 idx 0/1/2，有文/有勾行零改动；无组项目不产行；重放零操作', () => {
     const db = v7db();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(3);
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(4);
     const before = db
       .prepare('SELECT grp, idx, text, done FROM project_items WHERE project_id = ? ORDER BY grp, idx')
       .all('p1') as { grp: number; idx: number; text: string; done: number }[];
@@ -305,7 +305,7 @@ describe('迁移 008（[Project-v4] v7 库每组补齐 idx 0/1/2 空行）', () 
       { grp: 0, idx: 4, text: '交稿', done: 0 },
       { grp: 1, idx: 1, text: '', done: 1 },
     ]);
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 7, to: 10 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 7, to: 11 });
     const rows = db
       .prepare('SELECT grp, idx, text, done, updated_at FROM project_items WHERE project_id = ? ORDER BY grp, idx')
       .all('p1') as { grp: number; idx: number; text: string; done: number; updated_at: number }[];
@@ -329,7 +329,7 @@ describe('迁移 008（[Project-v4] v7 库每组补齐 idx 0/1/2 空行）', () 
       (db.prepare("SELECT COUNT(*) AS n FROM project_items WHERE project_id = 'p2'").get() as { n: number }).n,
     ).toBe(0);
     // 幂等重放
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 10, to: 10 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n,
     ).toBe(10);
@@ -373,8 +373,8 @@ describe('迁移 007+008（v6 库 → v8：007 清空行 → 008 补齐每组 id
 
   it('v6 库 → 补跑 007+008：空行先清再有文/有勾行保留，008 补齐 idx 0/1/2（净效果每组恰好 3 行）；重放零操作', () => {
     const db = v6db();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(4);
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 6, to: 10 });
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(5);
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 6, to: 11 });
     const rows = db
       .prepare('SELECT grp, idx, text, done FROM project_items WHERE project_id = ? ORDER BY grp, idx')
       .all('p1') as { grp: number; idx: number; text: string; done: number }[];
@@ -396,7 +396,7 @@ describe('迁移 007+008（v6 库 → v8：007 清空行 → 008 补齐每组 id
       (db.prepare('SELECT COUNT(*) AS n FROM project_groups').get() as { n: number }).n,
     ).toBe(3);
     // 幂等重放
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 10, to: 10 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n,
     ).toBe(9);

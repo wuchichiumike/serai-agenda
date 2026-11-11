@@ -36,6 +36,12 @@ describe('① 读取月视图幂等物化（seedMonthOnRead）', () => {
     seedMonthOnRead(db, M, T0);
     const months = db.prepare('SELECT * FROM months WHERE month = ?').all(M);
     expect(months.length).toBe(1);
+    // [fixR1] 同事务种入 idx0 默认习惯行
+    expect(
+      db
+        .prepare('SELECT idx, name, checked, updated_at FROM habits WHERE month = ?')
+        .all(M),
+    ).toEqual([{ idx: 0, name: '', checked: '[]', updated_at: T0 }]);
     const rows = db
       .prepare(
         'SELECT id, text, done, position, updated_at FROM todos WHERE month = ? ORDER BY position',
@@ -344,23 +350,31 @@ describe('⑤ habit.add / habit.delete / 槽位放宽', () => {
     expect(dumpAll(t.db)).toEqual(b0);
     const b1 = dumpAll(t.db);
     const del = applyOps(t.ctx, [{ op: 'habit.delete', month: M, idx: 0 }], meta());
-    expect(getMonthView(t.db, M).habits.length).toBe(1); // 删光后读取层合成默认卡
+    expect(getMonthView(t.db, M).habits.length).toBe(0); // [fixR1] 全删后 0 张：读取层零合成
     undoChange(t.ctx, del.changeId!, { userId: USER_ID, role: 'owner' });
     expect(dumpAll(t.db)).toEqual(b1);
   });
 
-  it('读取层合成：无真实行 = 1 张 idx0 默认卡；仅 idx1 有真实行 = 原样返回该卡', () => {
+  it('[fixR1] 读取层零合成：无行 = 0 张；seed 物化出 idx0 真实默认行；仅 idx1 有真实行 = 原样返回', () => {
     const t = makeCtx();
     let v = getMonthView(t.db, M);
+    expect(v.habits).toEqual([]); // 未物化库直读：不再虚拟合成
+    seedMonthOnRead(t.db, M, T0);
+    v = getMonthView(t.db, M);
     expect(v.habits).toEqual([{ month: M, idx: 0, name: '', checked: [] }]);
-    // 既有 idx1 真实行（旧数据习惯B）保留显示，不补 idx0
-    t.db
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ? AND idx = 0').get(M),
+    ).toEqual({ c: 1 }); // 是真实行，不是读取层幻影
+    // 仅 idx1 真实行的旧数据（无 months 行，未物化）：原样返回该卡，不补 idx0
+    const t2 = makeCtx();
+    t2.db
       .prepare(
         "INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, 1, '习惯B', '[3]', 1)",
       )
       .run(M);
-    v = getMonthView(t.db, M);
-    expect(v.habits.map((h) => [h.idx, h.name, h.checked])).toEqual([[1, '习惯B', [3]]]);
+    expect(getMonthView(t2.db, M).habits.map((h) => [h.idx, h.name, h.checked])).toEqual([
+      [1, '习惯B', [3]],
+    ]);
   });
 });
 
@@ -391,7 +405,7 @@ describe('迁移 010：habits CHECK 0..3 重建，数据无损', () => {
       "INSERT INTO habits(month, idx, name, checked, updated_at) VALUES ('2026-11', 0, '健身', '[1,2,3]', 111), ('2026-11', 1, '阅读', '[]', 222)",
     ).run();
     const r = runMigrations(db, MIGRATIONS_DIR);
-    expect(r).toEqual({ from: 8, to: 10 });
+    expect(r).toEqual({ from: 8, to: 11 });
     const rows = db.prepare('SELECT * FROM habits ORDER BY idx').all() as Record<
       string,
       unknown
@@ -410,6 +424,156 @@ describe('迁移 010：habits CHECK 0..3 重建，数据无损', () => {
         )
         .run(),
     ).toThrow(/CHECK constraint/i);
+    db.close();
+  });
+});
+
+describe('[MonthUx-fixR1] R1 回归：默认卡实条化后 habit.add 不再互踩', () => {
+  it('HTTP 闭环：新月 GET 1 张真实默认卡 → habit.add → 2 张（新卡 idx1）→ 连点至上限 4 → 第 5 张 400', async () => {
+    const a = await makeApp();
+    const { cookie } = await a.loginCookie();
+    const get = async () => {
+      const r = await a.inject({
+        method: 'GET',
+        url: `/api/months/${M}`,
+        headers: { cookie },
+      });
+      expect(r.statusCode).toBe(200);
+      return r.json() as { habits: { idx: number; name: string }[] };
+    };
+    const post = async (ops: unknown[]) =>
+      a.inject({
+        method: 'POST',
+        url: '/api/ops',
+        headers: { cookie, ...CSRF },
+        payload: { ops },
+      });
+    // R1 现场：GET 显示 1 张（真实行）
+    const v1 = await get();
+    expect(v1.habits.map((h) => h.idx)).toEqual([0]);
+    expect(
+      a.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?').get(M),
+    ).toEqual({
+      c: 1,
+    });
+    // 点「＋ 添加习惯」→ 必须出现第 2 张（新卡 idx1，不再顶掉默认卡）
+    const add1 = await post([{ op: 'habit.add', month: M, name: '阅读' }]);
+    expect(add1.statusCode).toBe(200);
+    const v2 = await get();
+    expect(v2.habits.map((h) => [h.idx, h.name])).toEqual([
+      [0, ''],
+      [1, '阅读'],
+    ]);
+    // 连续 add 至上限 4 张
+    expect((await post([{ op: 'habit.add', month: M, name: 'C' }])).statusCode).toBe(200);
+    expect((await post([{ op: 'habit.add', month: M, name: 'D' }])).statusCode).toBe(200);
+    expect((await get()).habits.map((h) => h.idx)).toEqual([0, 1, 2, 3]);
+    const over = await post([{ op: 'habit.add', month: M, name: 'E' }]);
+    expect(over.statusCode).toBe(400);
+    expect((over.json() as { error: { message: string } }).error.message).toContain('4');
+    await a.app.close();
+  });
+
+  it('undo habit.add：回到 1 张默认卡（真实行完好）', async () => {
+    const t = makeCtx();
+    seedMonthOnRead(t.db, M, T0);
+    const before = dumpAll(t.db);
+    const r = applyOps(t.ctx, [{ op: 'habit.add', month: M, name: '阅读' }], meta());
+    expect(getMonthView(t.db, M).habits.length).toBe(2);
+    undoChange(t.ctx, r.changeId!, { userId: USER_ID, role: 'owner' });
+    expect(dumpAll(t.db)).toEqual(before); // 默认 idx0 行原样保留
+    expect(getMonthView(t.db, M).habits.map((h) => h.idx)).toEqual([0]);
+  });
+
+  it('habit.delete 全删 → 视图 0 张、不重排、GET 不重种（空洞/删除尊重语义）', async () => {
+    const t = makeCtx();
+    seedMonthOnRead(t.db, M, T0);
+    applyOps(t.ctx, [{ op: 'habit.add', month: M, name: 'B' }], meta());
+    applyOps(t.ctx, [{ op: 'habit.add', month: M, name: 'C' }], meta());
+    applyOps(t.ctx, [{ op: 'habit.delete', month: M, idx: 0 }], meta()); // 删默认卡
+    expect(getMonthView(t.db, M).habits.map((h) => h.idx)).toEqual([1, 2]); // 不重排
+    applyOps(t.ctx, [{ op: 'habit.delete', month: M, idx: 1 }], meta());
+    applyOps(t.ctx, [{ op: 'habit.delete', month: M, idx: 2 }], meta());
+    expect(getMonthView(t.db, M).habits).toEqual([]); // 0 张，不合成
+    seedMonthOnRead(t.db, M, T0 + 60_000); // 再次 GET 物化：已物化标记 → 不重种
+    expect(getMonthView(t.db, M).habits).toEqual([]);
+    // 删空后 habit.add 从 idx0 重新开始
+    applyOps(t.ctx, [{ op: 'habit.add', month: M, name: '新默认' }], meta());
+    expect(getMonthView(t.db, M).habits.map((h) => [h.idx, h.name])).toEqual([
+      [0, '新默认'],
+    ]);
+  });
+
+  it('todo 实条行为不回归：同事务物化 3 todo + 1 habit，重复 GET 幂等', () => {
+    const t = makeCtx();
+    seedMonthOnRead(t.db, M, T0);
+    const snap = dumpAll(t.db);
+    seedMonthOnRead(t.db, M, T0 + 1000);
+    expect(dumpAll(t.db)).toEqual(snap);
+    expect(getMonthView(t.db, M).todos.length).toBe(3);
+    expect(getMonthView(t.db, M).habits.length).toBe(1);
+  });
+});
+
+describe('迁移 011：已物化且零 habits 的月份补 idx0 默认行', () => {
+  function dbUpTo10(): DatabaseSync {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-mig-011-'));
+    const db = new DatabaseSync(path.join(dir, 'agenda.db'));
+    db.exec('PRAGMA foreign_keys=ON;');
+    for (const f of [
+      '001_init.sql',
+      '002_proposal_summary.sql',
+      '003_agent_persona.sql',
+      '004_agent_archive.sql',
+      '005_movie_fields.sql',
+      '006_project_groups.sql',
+      '007_drop_empty_items.sql',
+      '008_backfill_items.sql',
+      '009_seed_todos.sql',
+      '010_habit_slots.sql',
+    ])
+      db.exec(readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8'));
+    db.prepare("UPDATE meta SET value='10' WHERE key='schema_version'").run();
+    return db;
+  }
+
+  it('months 行存在且零 habits → 补 1 条 idx0；有 habits（哪怕仅 idx1）→ 零触碰；幂等', () => {
+    const db = dbUpTo10();
+    db.prepare(
+      `INSERT INTO months(month, rate, income, expense, balance, saving, updated_at)
+       VALUES ('2026-10', 0, '', '', '', '', 1), ('2026-11', 0, '', '', '', '', 1)`,
+    ).run();
+    db.prepare(
+      "INSERT INTO habits(month, idx, name, checked, updated_at) VALUES ('2026-11', 1, '习惯B', '[3]', 2)",
+    ).run();
+    const r = runMigrations(db, MIGRATIONS_DIR);
+    expect(r).toEqual({ from: 10, to: 11 });
+    expect(
+      db.prepare("SELECT idx, name, checked FROM habits WHERE month = '2026-10'").all(),
+    ).toEqual([{ idx: 0, name: '', checked: '[]' }]);
+    expect(
+      db.prepare("SELECT COUNT(*) AS c FROM habits WHERE month = '2026-11'").get(),
+    ).toEqual({ c: 1 }); // 仅 idx1 的旧数据不被补种（有真实行 = 用户世界）
+    const before = dumpAll(db);
+    expect(runMigrations(db, MIGRATIONS_DIR)).toEqual({ from: 11, to: 11 });
+    expect(dumpAll(db)).toEqual(before);
+    db.close();
+  });
+
+  it('011 SQL 直接重放幂等（INSERT OR IGNORE 撞 PK 零写入）', () => {
+    const db = dbUpTo10();
+    db.prepare(
+      "INSERT INTO months(month, rate, income, expense, balance, saving, updated_at) VALUES ('2026-12', 0, '', '', '', '', 1)",
+    ).run();
+    const sql = readFileSync(
+      path.join(MIGRATIONS_DIR, '011_seed_habit_default.sql'),
+      'utf8',
+    );
+    db.exec(sql);
+    db.exec(sql);
+    expect(
+      db.prepare("SELECT COUNT(*) AS c FROM habits WHERE month = '2026-12'").get(),
+    ).toEqual({ c: 1 });
     db.close();
   });
 });
