@@ -154,7 +154,7 @@ export function registerAgendaTools(ctx: Context, client: AgendaClient, config: 
 
   ctx.tools.register(defineTool({
     name: 'agenda_get_month',
-    description: '读取某月计划：待办（带 id 和完成状态）、两个 Habit 的名称与打卡天数、收支四项、完成度。',
+    description: '读取某月计划：待办（带 id 和完成状态）、习惯卡片（0..4 张，可增删，按 idx 升序允许空洞）的名称与打卡天数、收支四项、完成度。',
     parameters: {
       month: { type: 'string', required: true, description: '月份，格式 YYYY-MM' },
     },

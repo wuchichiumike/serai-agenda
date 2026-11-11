@@ -2,8 +2,11 @@
  * 月计划 Op：month.patch / todo.* / habit.*（docs/03 §2）。
  */
 
+import { randomUUID } from 'node:crypto';
 import {
+  HABIT_IDX_MAX,
   HABIT_MAX_CARDS,
+  TODO_SEED_MIN,
   daysInMonth,
   normalizeSingleLine,
   parseYm,
@@ -12,8 +15,71 @@ import { AppError } from '../../errors.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { monthLabel } from '../labels.js';
 import { positionAfter } from '../position.js';
+import type { EntityKey } from '../rows.js';
 import { keyOf, mergeExtra, readRow, upsertMerged, type Row } from './common.js';
 import type { OpHandler, OpOf } from './types.js';
+
+// —— [MonthUx-fixR3] 月份模板初始化（月计划一次性种子，docs/00 D4/D5 例外，R7 边界）——
+
+/**
+ * 物化一个月份的空种子：todos 补到 TODO_SEED_MIN（只补缺口，原行 id/position/
+ * 文本/勾选不动），habits 无任何真实行才补 idx0 默认行（已有卡不塞默认）。
+ * 返回新建键与写前快照（全 null），供 applyOps 的 month.patch 路径并入 undo；
+ * 读取层 seedMonthOnRead 不走 applyOps，忽略返回值即可。
+ */
+export function materializeMonth(
+  db: DatabaseSync,
+  month: string,
+  now: number,
+): { keys: EntityKey[]; before: Record<EntityKey, Row | null> } {
+  const keys: EntityKey[] = [];
+  const before: Record<EntityKey, Row | null> = {};
+  const agg = db
+    .prepare(
+      'SELECT COUNT(*) AS c, COALESCE(MAX(position), 0) AS maxPos FROM todos WHERE month = ?',
+    )
+    .get(month) as { c: number; maxPos: number };
+  const ins = db.prepare(
+    'INSERT INTO todos(id, month, text, done, position, updated_at) VALUES (?, ?, ?, 0, ?, ?)',
+  );
+  for (let i = 0; i < TODO_SEED_MIN - agg.c; i++) {
+    const id = randomUUID();
+    ins.run(id, month, '', agg.maxPos + 1 + i, now);
+    const k = keyOf('todos', [id]);
+    keys.push(k);
+    before[k] = null;
+  }
+  const hc = db
+    .prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?')
+    .get(month) as { c: number };
+  if (hc.c === 0) {
+    db.prepare(
+      "INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, 0, '', '[]', ?)",
+    ).run(month, now);
+    const k = keyOf('habits', [month, 0]);
+    keys.push(k);
+    before[k] = null;
+  }
+  return { keys, before };
+}
+
+/**
+ * 已物化标记（[MonthUx-fixR3]）：独立 seeded_months 表承载，不用 months 业务行
+ * （month.patch/undo 可创建/移除 months 行，标记会随之丢失 = R3 根因）；
+ * 不在 rows.ts TABLES 快照范围内——撤销 month.patch 不回收标记，标记持久。
+ */
+export function isMonthSeeded(db: DatabaseSync, month: string): boolean {
+  return (
+    db.prepare('SELECT 1 FROM seeded_months WHERE month = ?').get(month) !== undefined
+  );
+}
+
+export function markMonthSeeded(db: DatabaseSync, month: string, now: number): void {
+  db.prepare('INSERT OR IGNORE INTO seeded_months(month, seeded_at) VALUES (?, ?)').run(
+    month,
+    now,
+  );
+}
 
 const MONTH_FIELDS = {
   rate: '碎银几两',
@@ -25,13 +91,22 @@ const MONTH_FIELDS = {
 
 export const monthPatch: OpHandler<OpOf<'month.patch'>> = {
   touches: (op) => [keyOf('months', [op.month])],
-  apply: (op, db, now) => {
+  apply: (op, db, now, _created, extra) => {
     const patch: Record<string, string | number | null | undefined> = {};
     if (op.rate !== undefined) patch['rate'] = op.rate;
     for (const f of ['income', 'expense', 'balance', 'saving'] as const) {
       if (op[f] !== undefined) patch[f] = normalizeSingleLine(op[f]!);
     }
+    // [MonthUx-fixR3] 新建 months 行 = 该月第一次被业务写入（可能先于任何 GET）：
+    // 同一 applyOps 事务内种入 3 todos + 1 habit 并落标记，杜绝「先 month.patch
+    // 后 GET → 永不补种」的 0 TO DO/0 习惯月。
+    const isNew = !readRow(db, keyOf('months', [op.month]));
     upsertMerged(db, 'months', [op.month], patch, now);
+    if (isNew) {
+      const seed = materializeMonth(db, op.month, now);
+      mergeExtra(extra, seed.keys, seed.before);
+      markMonthSeeded(db, op.month, now);
+    }
   },
   preview: (op, db, _today) => {
     const cur = readRow(db, keyOf('months', [op.month]));
@@ -145,59 +220,111 @@ export const todoMove: OpHandler<OpOf<'todo.move'>> = {
 // —— habits ——
 
 /**
- * [MonthUx 需求⑤] habit.add 的落位计划（touches 与 apply 共用，同事务内状态一致）：
- * after 缺省 = 末尾 append idx=max+1；null = 插最前；数字 n = 插在第 n 张之后。
- * 插入点及之后的卡片整体 +1；上限 HABIT_MAX_CARDS 张。
- * affected 返回 [newIdx, 现有maxIdx+1] 的连续闭区间 = 写前/写后值会不同的全部槽位
- * （移位链的每个源与终点都要进快照，undo 才能删掉链尾的新位置行）。
+ * [MonthUx-fixR2] habit.add 的有界确定落位计划（全部结果 ∈ 0..3，任何路径不越 CHECK）：
+ * - after 缺省（append）：取 0..3 最小空闲槽（优先填空洞），不动既有卡；
+ * - after=null/n（插位）：尾槽空闲（max<3）→ 插入后缀自然 +1（前缀与空洞保持）；
+ *   尾槽占用（max=3）→ 全月卡按 idx 升序压缩到 0..n-1 后在 rank 位插入（整体重排）；
+ * - 真满 4 张（count=4）：ValidationError 400。
+ * keys = 全部将变化的槽位（旧槽 + 新槽 + 落点 + 空洞）：写前/写后快照全覆盖，
+ * undo 精确还原原槽与原数据（含压缩重排与空洞填补）。
  */
+type HabitAddPlan = {
+  newIdx: number;
+  /** 既有卡迁移映射（from→to）；空 = 纯插入不动老行 */
+  moves: { from: number; to: number }[];
+  /** true = 全量重建（删光重插，压缩重排用）；false = 后缀 UPDATE +1 */
+  renumber: boolean;
+  /** 需进快照的全部槽位 idx（升序去重） */
+  keys: number[];
+};
+
 function planHabitAdd(
   db: DatabaseSync,
   month: string,
   after?: number | null,
-): { newIdx: number; shiftIdxs: number[]; affected: number[] } {
+): HabitAddPlan {
   const rows = db
     .prepare('SELECT idx FROM habits WHERE month = ? ORDER BY idx ASC')
     .all(month) as { idx: number }[];
-  if (rows.length >= HABIT_MAX_CARDS) {
+  const n = rows.length;
+  if (n >= HABIT_MAX_CARDS) {
     throw new AppError(
       'ValidationError',
       `习惯卡片最多 ${HABIT_MAX_CARDS} 张，先删一张再加`,
     );
   }
-  const max = rows.length ? Math.max(...rows.map((r) => r.idx)) : -1;
-  let newIdx: number;
+  const used = new Set(rows.map((r) => r.idx));
   if (after === undefined) {
-    newIdx = max + 1;
-  } else if (after === null) {
-    newIdx = 0;
-  } else {
-    if (!rows.some((r) => r.idx === after))
-      throw new AppError('NotFound', 'after 指向的习惯卡片不存在');
-    newIdx = after + 1;
+    // append：最小空闲槽（优先填空洞；n≤3 时 0..3 必有空位）
+    let newIdx = 0;
+    while (used.has(newIdx)) newIdx++;
+    return { newIdx, moves: [], renumber: false, keys: [newIdx] };
   }
-  const shiftIdxs = rows.filter((r) => r.idx >= newIdx).map((r) => r.idx);
-  const affected: number[] = [];
-  for (let i = newIdx; i <= max + 1; i++) affected.push(i);
-  return { newIdx, shiftIdxs, affected };
+  let newIdx: number;
+  let rankIdx: number;
+  if (after === null) {
+    newIdx = 0;
+    rankIdx = 0;
+  } else {
+    if (!used.has(after)) throw new AppError('NotFound', 'after 指向的习惯卡片不存在');
+    newIdx = after + 1; // 槽位语义：落在锚点下一槽（锚点不动）
+    // 压缩语义：锚点名次 +1（重排后落在锚点之后）
+    rankIdx = rows.filter((r) => r.idx <= after).length;
+  }
+  const max = rows[n - 1]?.idx ?? -1;
+  if (max < HABIT_IDX_MAX) {
+    if (!used.has(newIdx)) {
+      // 落点本身是空洞 → 纯插入，任何老行不动（最小扰动）
+      return { newIdx, moves: [], renumber: false, keys: [newIdx] };
+    }
+    // 后缀自然移位（目标 ≤ max+1 ≤ 3，不越界）；前缀与空洞不动
+    const moves = rows
+      .filter((r) => r.idx >= newIdx)
+      .map((r) => ({ from: r.idx, to: r.idx + 1 }));
+    const keys: number[] = [];
+    for (let i = newIdx; i <= max + 1; i++) keys.push(i);
+    return { newIdx, moves, renumber: false, keys };
+  }
+  // 尾槽占用：全量压缩重排（名次 k → k 或 k+1），结果 0..n（n≤3）
+  newIdx = rankIdx;
+  const moves: { from: number; to: number }[] = [];
+  rows.forEach((r, k) => moves.push({ from: r.idx, to: k < newIdx ? k : k + 1 }));
+  const keys: number[] = [];
+  for (let i = 0; i <= n; i++) keys.push(i);
+  return { newIdx, moves, renumber: true, keys };
 }
 
 export const habitAdd: OpHandler<OpOf<'habit.add'>> = {
   touches: (op, db) => {
-    const { affected } = planHabitAdd(db, op.month, op.after);
-    return affected.map((i) => keyOf('habits', [op.month, i]));
+    const { keys } = planHabitAdd(db, op.month, op.after);
+    return keys.map((i) => keyOf('habits', [op.month, i]));
   },
   apply: (op, db, now) => {
-    const { newIdx, shiftIdxs } = planHabitAdd(db, op.month, op.after);
-    // 从大到小逐个 +1，避开 PK 瞬时冲突
+    const plan = planHabitAdd(db, op.month, op.after);
+    if (plan.renumber) {
+      const full = db
+        .prepare('SELECT idx, name, checked FROM habits WHERE month = ? ORDER BY idx ASC')
+        .all(op.month) as { idx: number; name: string; checked: string }[];
+      db.prepare('DELETE FROM habits WHERE month = ?').run(op.month);
+      const ins = db.prepare(
+        'INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, ?, ?, ?, ?)',
+      );
+      for (const mv of plan.moves) {
+        const r = full.find((x) => x.idx === mv.from)!;
+        ins.run(op.month, mv.to, r.name, r.checked, now);
+      }
+      ins.run(op.month, plan.newIdx, normalizeSingleLine(op.name ?? ''), '[]', now);
+      return;
+    }
+    // 后缀从大到小逐个 +1，避开 PK 瞬时冲突
     const upd = db.prepare(
       'UPDATE habits SET idx = ?, updated_at = ? WHERE month = ? AND idx = ?',
     );
-    for (const i of [...shiftIdxs].sort((a, b) => b - a))
-      upd.run(i + 1, now, op.month, i);
+    for (const mv of [...plan.moves].sort((a, b) => b.from - a.from))
+      upd.run(mv.to, now, op.month, mv.from);
     db.prepare(
       'INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(op.month, newIdx, normalizeSingleLine(op.name ?? ''), '[]', now);
+    ).run(op.month, plan.newIdx, normalizeSingleLine(op.name ?? ''), '[]', now);
   },
   preview: (op, _db, _today) => {
     const name = normalizeSingleLine(op.name ?? '');

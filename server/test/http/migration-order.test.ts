@@ -8,6 +8,7 @@
  * [Project-v4] 追加 008（每组补齐 idx 0/1/2 空条目行，恢复实项）：补齐到 v8。
  * [MonthUx] 追加 009（无 todos 的既有月份补 3 空行）+ 010（habits CHECK 0..3 重建）：补齐到 v10。
  * [MonthUx-fixR1] 追加 011（已物化且零 habits 的月份补 idx0 默认真实行）：补齐到 v11。
+ * [MonthUx-fixR3] 追加 012（seeded_months 标记表 + 全部既有月份补到 ≥3 todos / ≥1 habit + 写标记）：补齐到 v12。
  * （main.ts 的 pre-migrate 备份门：existed && pendingMigrationCount>0 → backupNow，
  *   本测试同时钉住 pendingMigrationCount 在 v1 库上 =4 的判定。）
  */
@@ -23,7 +24,7 @@ import { currentVersion, pendingMigrationCount, runMigrations } from '../../src/
 
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
 
-describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
+describe('002–012 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
   it('v1 老库 → 补跑 002–008 → summary 列、agent_persona 表、archived_at 列存在 → 重放零操作', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'serai-mig-'));
     const db = new DatabaseSync(path.join(dir, 'agenda.db'));
@@ -31,17 +32,17 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     // 只应用 001：模拟 Phase 4 之前的线上库（001 自带 schema_version=1）
     db.exec(readFileSync(path.join(MIGRATIONS, '001_init.sql'), 'utf8'));
     expect(currentVersion(db)).toBe(1);
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(10); // pre-migrate 备份门为真
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(11); // pre-migrate 备份门为真
 
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 1, to: 11 });
+    expect(r).toEqual({ from: 1, to: 12 });
     const cols = db.prepare('PRAGMA table_info(proposals)').all() as { name: string }[];
     expect(cols.map((c) => c.name)).toContain('summary');
-    expect(db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()).toEqual({ value: '11' });
+    expect(db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()).toEqual({ value: '12' });
 
     // 幂等重放
     const r2 = runMigrations(db, MIGRATIONS);
-    expect(r2).toEqual({ from: 11, to: 11 });
+    expect(r2).toEqual({ from: 12, to: 12 });
     expect(pendingMigrationCount(db, MIGRATIONS)).toBe(0);
     db.close();
   });
@@ -53,10 +54,10 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     db.exec(readFileSync(path.join(MIGRATIONS, '001_init.sql'), 'utf8'));
     db.exec(readFileSync(path.join(MIGRATIONS, '002_proposal_summary.sql'), 'utf8'));
     db.prepare("UPDATE meta SET value='2' WHERE key='schema_version'").run();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(9);
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(10);
 
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 2, to: 11 });
+    expect(r).toEqual({ from: 2, to: 12 });
     const cols = db.prepare('PRAGMA table_info(agent_persona)').all() as { name: string }[];
     expect(cols.map((c) => c.name)).toEqual(['id', 'name', 'notes', 'updated_at']);
     // 单行约束：id 必须是 'default'
@@ -64,7 +65,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     expect(() =>
       db.prepare("INSERT INTO agent_persona(id, name, notes, updated_at) VALUES ('x', '', '', 1)").run(),
     ).toThrow();
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 12, to: 12 });
     db.close();
   });
 
@@ -76,10 +77,10 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
       db.exec(readFileSync(path.join(MIGRATIONS, f), 'utf8'));
     db.prepare("UPDATE meta SET value='3' WHERE key='schema_version'").run();
     expect(currentVersion(db)).toBe(3);
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(8);
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(9);
 
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 3, to: 11 });
+    expect(r).toEqual({ from: 3, to: 12 });
     const cols = db.prepare('PRAGMA table_info(agent_conversations)').all() as {
       name: string;
       notnull: number;
@@ -94,7 +95,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     expect(
       db.prepare("SELECT archived_at FROM agent_conversations WHERE id='c1'").get(),
     ).toEqual({ archived_at: null });
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 12, to: 12 });
     db.close();
   });
 
@@ -111,10 +112,10 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
       db.exec(readFileSync(path.join(MIGRATIONS, f), 'utf8'));
     db.prepare("UPDATE meta SET value='4' WHERE key='schema_version'").run();
     expect(currentVersion(db)).toBe(4);
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(7);
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(8);
 
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 4, to: 11 });
+    expect(r).toEqual({ from: 4, to: 12 });
     const cols = db.prepare('PRAGMA table_info(movies)').all() as {
       name: string;
       notnull: number;
@@ -143,7 +144,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     expect(
       db.prepare("SELECT released, note FROM movies WHERE id='m1'").get(),
     ).toEqual({ released: '', note: '' });
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 12, to: 12 });
     db.close();
   });
 
@@ -154,12 +155,12 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     for (const f of ['001_init.sql', '002_proposal_summary.sql', '003_agent_persona.sql', '004_agent_archive.sql', '005_movie_fields.sql'])
       db.exec(readFileSync(path.join(MIGRATIONS, f), 'utf8'));
     db.prepare("UPDATE meta SET value='5' WHERE key='schema_version'").run();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(6); // 006..011
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(7); // 006..012
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 5, to: 11 });
+    expect(r).toEqual({ from: 5, to: 12 });
     const cols = db.prepare('PRAGMA table_info(project_groups)').all() as { name: string }[];
     expect(cols.map((c) => c.name)).toEqual(['project_id', 'grp', 'title', 'updated_at']);
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 12, to: 12 });
     db.close();
   });
 
@@ -177,7 +178,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     ])
       db.exec(readFileSync(path.join(MIGRATIONS, f), 'utf8'));
     db.prepare("UPDATE meta SET value='6' WHERE key='schema_version'").run();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(5); // 007..011
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(6); // 007..012
     db.prepare(
       `INSERT INTO projects(id, title, priority, date, mood, goals, summary, week_mask, position, deleted_at, created_at, updated_at)
        VALUES ('p1', '项目', 'B', NULL, NULL, '', '', 0, 1, NULL, 1, 1)`,
@@ -189,11 +190,11 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     ins.run(0, 1, '写引言', 0); // 有文 → 留
     ins.run(0, 2, '', 1); // 有勾 → 留
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 6, to: 11 });
+    expect(r).toEqual({ from: 6, to: 12 });
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n,
     ).toBe(2);
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 12, to: 12 });
     db.close();
   });
 
@@ -212,7 +213,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     ])
       db.exec(readFileSync(path.join(MIGRATIONS, f), 'utf8'));
     db.prepare("UPDATE meta SET value='7' WHERE key='schema_version'").run();
-    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(4);
+    expect(pendingMigrationCount(db, MIGRATIONS)).toBe(5);
     db.prepare(
       `INSERT INTO projects(id, title, priority, date, mood, goals, summary, week_mask, position, deleted_at, created_at, updated_at)
        VALUES ('p1', '项目', 'B', NULL, NULL, '', '', 0, 1, NULL, 1, 1)`,
@@ -223,7 +224,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
       `INSERT INTO project_items(project_id, grp, idx, text, done, updated_at) VALUES ('p1', 0, 1, '写引言', 0, 1)`,
     ).run();
     const r = runMigrations(db, MIGRATIONS);
-    expect(r).toEqual({ from: 7, to: 11 });
+    expect(r).toEqual({ from: 7, to: 12 });
     // 组 0 补齐到 3 行（有文行原位保留），组 1/2 各补 3 空行
     const rows = db
       .prepare('SELECT grp, idx, text, done FROM project_items ORDER BY grp, idx')
@@ -231,7 +232,7 @@ describe('002–011 迁移顺序与幂等（docs/05 db/migrate.ts）', () => {
     expect(rows).toHaveLength(9);
     expect(rows.find((x) => x.grp === 0 && x.idx === 1)).toEqual({ grp: 0, idx: 1, text: '写引言', done: 0 });
     expect(rows.every((x) => x.grp === 0 || (x.text === '' && x.done === 0))).toBe(true);
-    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 11, to: 11 });
+    expect(runMigrations(db, MIGRATIONS)).toEqual({ from: 12, to: 12 });
     expect((db.prepare('SELECT COUNT(*) AS n FROM project_items').get() as { n: number }).n).toBe(9);
     db.close();
   });

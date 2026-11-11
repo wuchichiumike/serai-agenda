@@ -153,7 +153,7 @@ export const GHOST_MIN = { wish: 3, travel: 3, shopping: 3, reading: 3, movie: 3
 - 在占位行上**第一次输入**或勾选时，先发 `*.add`（带这个 id 和当前值），之后再按普通行处理。占位行不显示删除按钮。
 - 「＋ 添加」按钮的行为不变：追加一行真实数据，并聚焦到第一个输入框（prototype 的 `add-item`）。
 - [MonthUx 需求①] 月 TO DO 不再走占位行：`views/month.ts` 的 `todoRows` 直接渲染真实行（每行带删除按钮，删后不补种）。年度清单（wish/travel/shopping/reading/movie）占位行为不变。
-- [MonthUx 需求⑤] 习惯卡片动态渲染（`MonthView.habits: Habit[]`，桌面 + 手机）：`data-bind` 用行内 `idx`（0..3）；卡头删除按钮 `data-act="habit-remove"` + `data-bind="habit-del:<月>:<idx>"` → `habit.delete`；列表末尾「＋ 添加习惯」`data-act="habit-add"` + `data-bind="habit-add:<月>"` → `habit.add`（满 4 张隐藏按钮）；i18n 新键 `month.habitAdd` / `month.habitRemove`（7 语言）。
+- [MonthUx 需求⑤] 习惯卡片动态渲染（`MonthView.habits: Habit[]`，桌面 + 手机）：`data-bind` 用行内 `idx`（0..3）；卡头删除按钮 `data-act="habit-remove"` + `data-bind="habit-del:<月>:<idx>"` → `habit.delete`；列表末尾「＋ 添加习惯」`data-act="habit-add"` + `data-bind="habit-add:<月>"` → `habit.add`（服务端落 0..3 最小空闲槽，[MonthUx-fixR2]；满 4 张隐藏按钮）；i18n 新键 `month.habitAdd` / `month.habitRemove`（7 语言）。
 
 ## 6. 视图
 

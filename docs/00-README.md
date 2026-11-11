@@ -43,6 +43,7 @@ SerAI Agenda 是一个单用户的电子手账和日程网站，版式来自纸�
 | D3 | 数据库放在 `~/Library/Application Support/SerAI Agenda/agenda.db`，不放进仓库，也不放 Downloads | 避免被 iCloud 或 Downloads 清理误伤；和代码分离 |
 | D4 | 结构化表 + 统一写入协议 `Op`。**业务数据**的所有写入（网页编辑、网站 agent、dsh 插件）都走 `applyOps()`。[SolAudit-C 2026-11-10：16a2d32 起 `agent_persona`（agent 名字/偏好备忘）由 `setPersona` 直接写库，属 agent 自身设置而非业务数据，不在 Op 协议与撤销快照范围内——边界按代码现势补记] | 只有一条写入路径，校验、日志、撤销和推送只需实现一次 |
 | D5 | 每次写入记一条 **change**，保存受影响行的「写前快照」。撤销就是把快照还原回去 | 比给每种 Op 手写逆操作简单可靠；所有来源都能撤销 |
+| D4b | **月计划物化例外（[MonthUx-fixR3] / R7，captain 批准边界）**：`GET /api/months/:m` 读取时若该月未标记（`seeded_months` 表），在**同一事务**内直写该月的一次性模板种子——补 3 条空 TO DO 真实行、无习惯卡时补 1 张 idx0 默认卡，并写 `seeded_months` 标记；`month.patch` 首次新建月份行时也在同一 `applyOps` 事务内种入。版本迁移（009/011/012）可对历史月份做同样补齐。此例外**只创建缺失的空种子与标记，不覆盖任何既有值，不进用户撤销历史（零 changes / 零 SSE）**；标记独立于 months 业务行，撤销 `month.patch` 不回收标记。此后该月的一切业务写仍严格走 applyOps / change / SSE | 纸本月计划每页天然有 3 个 TO DO 空行与习惯栏，虚行改实条后需服务端补齐；种子是幂等的结构初始化（等同建表/迁移），非用户编辑，记 change 会污染审计与撤销栈 |
 | D6 | 服务**只监听 `127.0.0.1:8080`**。公网经 cloudflared，tailnet 经 `tailscale serve`。两条入口都反代到同一个端口 | 端口不对外暴露；8080 已在现有 tunnel 的 ingress 里配好 |
 | D7 | **一个账号，两种会话**：人用浏览器 cookie 会话，AI 用 Bearer token（带 `client` 标签，如 `dsh`）。changes 按会话的 source 区分来源。可选的独立 agent 账号（`AGENT_USERNAME` / `AGENT_PASSWORD`）保留为扩展，默认不配 | 用户已决定 AI 和人共用 `.env` 里的同一组凭据；审计靠 source 区分 |
 | D8 | 凭据唯一来源是**项目根目录 `.env`**（权限 600，已被 gitignore），里面是明文 `USERNAME` / `PASSWORD`。服务端启动时读取明文，用 scrypt 哈希后存入 `users` 表；内存和日志里都不保留明文。之后的登录校验只比对哈希 | 用户选择明文 env，方便 AI 直接读取；数据库被拷走也不会泄露密码 |

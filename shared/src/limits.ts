@@ -32,7 +32,7 @@ export const CALENDAR_YEARS: readonly number[] = [2026, 2027, 2028];
 /** 单次 applyOps 最多包含的 Op 数 */
 export const MAX_OPS_PER_CHANGE = 200;
 
-/** [MonthUx] 月计划 Habit 卡片上限 4 张（idx 0..HABIT_IDX_MAX）；读取层无真实行时合成 1 张默认 */
+/** [MonthUx-fixR3] 月计划 Habit 卡片上限 4 张（idx 0..HABIT_IDX_MAX）；预设 1 张 = seed 物化的 idx0 真实行（读取层零合成，可增删至 0..4） */
 export const HABIT_MAX_CARDS = 4;
 /** habit.* Op 的 idx 上限（HABIT_MAX_CARDS - 1） */
 export const HABIT_IDX_MAX = HABIT_MAX_CARDS - 1;

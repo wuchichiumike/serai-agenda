@@ -24,7 +24,7 @@ type Op =
   | { op: 'todo.move';   id: string; after: string | null }                 // 移到某条之后；null = 移到最前
   | { op: 'habit.patch'; month: string; idx: 0..3; name?: string }        // [MonthUx] 槽位放宽（原 0|1）
   | { op: 'habit.check'; month: string; idx: 0..3; day: number; checked: boolean }
-  | { op: 'habit.add';   month: string; name?: string; after?: number | null } // [MonthUx⑤] append idx=max+1；null 插最前；n 插第 n 张后；上限 4 张
+  | { op: 'habit.add';   month: string; name?: string; after?: number | null } // [MonthUx⑤/fixR2] append 取 0..3 最小空闲槽；null 插最前；n 插第 n 张后；上限 4 张
   | { op: 'habit.delete'; month: string; idx: 0..3 }                       // [MonthUx⑤] 删卡不重排（允许空洞）
   // —— 年度 ——
   | { op: 'year.patch'; year: number; planRate?: number; notes?: string;
@@ -81,7 +81,7 @@ zod 层面的约束：
 | `todo.patch` / `.delete` / `.move` | `todos:id` | id 不存在：`NotFound` |
 | `habit.patch` | `habits:m/i` | upsert；`i` ∈ [MonthUx] 0..3 |
 | `habit.check` | `habits:m/i` | upsert；`day` 必须 ∈ [1, 当月天数]；从 `checked` 集合里加入或移除这一天 |
-| `habit.add` | `habits:m/new` + 移位卡 | [MonthUx 需求⑤] 插入新卡，插入点及其后卡整体 +1（移位键全部进写前快照，undo 完整可逆）；满 4 张：`ValidationError`；`after` 指向不存在的卡：`NotFound` |
+| `habit.add` | `habits:m/new` + 移位卡 | [MonthUx-fixR2] 有界确定落位：append 取 0..3 最小空闲槽（优先填空洞，不动老行）；`after` 插位尾槽空闲时后缀自然 +1、尾槽占用（max=3）时全月压缩重排到 0..n——结果恒在 0..3，任何路径不越 CHECK 不 500。变化槽位（旧+新+落点+空洞）全部进写前快照，undo 精确还原原槽与原数据；真满 4 张：`ValidationError` 400；`after` 指向不存在的卡：`NotFound` |
 | `habit.delete` | `habits:m/i` | [MonthUx 需求⑤] 物理删行，不重排；行不存在：`NotFound` |
 | `year.patch` | `years:y` | upsert |
 | `list.*` / `reading.*` / `movie.*` | 对应实体 | 和 todo 相同 |
