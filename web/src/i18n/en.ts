@@ -317,6 +317,11 @@ export const en: Catalog<typeof zh> = {
   'theme.paper': 'Rice Paper',
   'theme.frost': 'Frost Porcelain',
   'theme.night': 'Night Ink',
+'theme.oatlinen': 'Oat Linen',
+'theme.watercolor': 'Mist Watercolor',
+'theme.bamboo': 'Bamboo Stripe',
+'theme.sakura': 'Sakura Petal',
+'theme.tweed': 'Indigo Tweed',
 
   /* —— 保存状态 —— */
   'status.saved': 'Saved',

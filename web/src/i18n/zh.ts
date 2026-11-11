@@ -317,6 +317,11 @@ export const zh = {
   'theme.paper': '米纸',
   'theme.frost': '霜蓝瓷',
   'theme.night': '夜墨',
+'theme.oatlinen': '燕麦亚麻',
+'theme.watercolor': '雾青水彩',
+'theme.bamboo': '竹青条纹',
+'theme.sakura': '樱雾花笺',
+'theme.tweed': '墨靛呢格',
 
   /* —— 保存状态 —— */
   'status.saved': '已保存',

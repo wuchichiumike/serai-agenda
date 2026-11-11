@@ -1,17 +1,22 @@
 /**
- * [Night1-theme] 三主题运行时（qwen 提案①，design-lab/SPEC.md §一）。
+ * [Night1-theme] 主题运行时（原 A/B/C 三套；[Themes] 增补 d–h 共八套）。
  * 主题只切换 <html data-theme> 属性 + localStorage 'sa.theme' 持久化；
  * DOM 结构与类名完全不变（SPEC §0），色值真源在 styles.css 的变量组。
  * 浏览器状态栏配色（index.html 的 theme-color meta）随主题联动。
  * 模式与 i18n/index.ts 的 setLang/onLangChange 一致：订阅方负责重渲染。
  */
 
-export type Theme = 'a' | 'b' | 'c';
+export type Theme = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 
 export const THEMES: readonly { code: Theme; labelKey: string }[] = [
   { code: 'a', labelKey: 'theme.paper' },
   { code: 'b', labelKey: 'theme.frost' },
   { code: 'c', labelKey: 'theme.night' },
+  { code: 'd', labelKey: 'theme.oatlinen' },
+  { code: 'e', labelKey: 'theme.watercolor' },
+  { code: 'f', labelKey: 'theme.bamboo' },
+  { code: 'g', labelKey: 'theme.sakura' },
+  { code: 'h', labelKey: 'theme.tweed' },
 ];
 
 const THEME_CODES = new Set<string>(THEMES.map((t) => t.code));
@@ -26,6 +31,11 @@ export const THEME_COLORS: Record<Theme, string> = {
   a: '#f7f3ea',
   b: '#eef2f6',
   c: '#14120f',
+  d: '#f1ece2',
+  e: '#e9f0ee',
+  f: '#f1f2e3',
+  g: '#f9eef0',
+  h: '#12171f',
 };
 
 const THEME_KEY = 'sa.theme';

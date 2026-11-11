@@ -19,12 +19,20 @@
     <title>SerAI Agenda</title>
     <script>
       // [Theme-port] 首帧前应用持久化主题，联动 theme-color（真源在 src/theme.ts + styles.css 变量组）
+      // [Themes] 码 → 各主题 --paper 值；新增主题只改这一张表（与 theme.ts THEME_COLORS 对齐）
       (function () {
+        var colors = {
+          a: '#f7f3ea', b: '#eef2f6', c: '#14120f', d: '#f1ece2',
+          e: '#e9f0ee', f: '#f1f2e3', g: '#f9eef0', h: '#12171f'
+        };
         var t = 'a';
-        try { var v = localStorage.getItem('sa.theme'); if (v === 'b' || v === 'c') t = v; } catch (e) {}
+        try {
+          var v = localStorage.getItem('sa.theme');
+          if (Object.prototype.hasOwnProperty.call(colors, v)) t = v;
+        } catch (e) {}
         document.documentElement.setAttribute('data-theme', t);
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'b' ? '#eef2f6' : t === 'c' ? '#14120f' : '#f7f3ea');
+        if (m) m.setAttribute('content', colors[t]);
       })();
     </script>
   </head>

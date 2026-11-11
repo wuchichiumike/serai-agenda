@@ -994,6 +994,323 @@ html[data-theme='c'] {
   --on-ink-mute: #b3aa9c;
 }
 
+/* ══ [Themes] 新增五套主题 d–h（docs/themes-spec.md §2/§3）══
+   与 :root/b/c 同一令牌口径：37 项色值 + 9 项结构令牌全部显式给出，
+   B/C 未重定义的 --blue/--font 在此也显式写全，避免继承歧义。
+   旧主题（:root/b/c）取值一律不动。 */
+
+html[data-theme='d'] {
+  --paper: #f1ece2;
+  --paper-2: #f7f3ea;
+  --card: #fdfaf4;
+  --ink: #2d2823;
+  --ink-2: #645c50;
+  --ink-3: #827968;
+  --line: #e3dacb;
+  --dot: #d2c6b1;
+  --accent: #3f5a76;
+  --accent-soft: #e2e8ef;
+  --warm: #925b1b;
+  --warm-soft: #f8e9d3;
+  --blue: #4e6b83;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(58, 46, 32, .05), 0 6px 22px rgba(58, 46, 32, .07);
+  --font: -apple-system, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+  /* 补充组 */
+  --on-accent: #ffffff;
+  --on-ink: #f7f3ea;
+  --danger: #9b3b2c;
+  --danger-soft: #f7ddd5;
+  --hover: #eae3d6;
+  --overlay: rgba(20, 18, 15, .36);
+  --shimmer: rgba(255, 255, 255, .65);
+  --glass: rgba(247, 243, 234, .92);
+  --glass-2: rgba(253, 250, 244, .94);
+  --glass-border: rgba(58, 46, 32, .10);
+  --ink-hover: #443d34;
+  --flash-bg: #efe0c2;
+  --chip-bg: #eae3d5;
+  --accent-deep: #2b4055;
+  --mod-bg: #e3e7e9;
+  --mod-fg: #465a63;
+  --warm-deep: #7a4a13;
+  --hover-2: #eae2d3;
+  --press-bg: #e7dfd0;
+  --press-bg-2: #ded4c1;
+  --danger-line: #edc9c0;
+  --scrim: rgba(38, 32, 24, .32);
+  --scrim-soft: rgba(38, 32, 24, .28);
+  --lift-shadow: 0 -8px 30px rgba(38, 32, 24, .15);
+  --lift-shadow-2: 0 -8px 30px rgba(38, 32, 24, .18);
+  --fab-shadow: 0 6px 20px rgba(45, 40, 32, .28);
+  --focus-rgb: 63, 90, 118;
+  --seg-shadow: 0 1px 3px rgba(45, 40, 32, .08);
+  --on-ink-mute: #b6ac9c;
+}
+
+html[data-theme='e'] {
+  --paper: #e9f0ee;
+  --paper-2: #f2f7f5;
+  --card: #fbfdfc;
+  --ink: #1e2a29;
+  --ink-2: #4e615f;
+  --ink-3: #677976;
+  --line: #d7e3df;
+  --dot: #c3d3ce;
+  --accent: #146e6b;
+  --accent-soft: #d7ece9;
+  --warm: #945c1e;
+  --warm-soft: #f7e6d2;
+  --blue: #407077;
+  --radius: 18px;
+  --shadow: 0 1px 2px rgba(24, 52, 48, .05), 0 10px 30px rgba(24, 52, 48, .07);
+  --font: -apple-system, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+  /* 补充组 */
+  --on-accent: #ffffff;
+  --on-ink: #f2f7f5;
+  --danger: #a13f35;
+  --danger-soft: #f4ddd8;
+  --hover: #e0eae6;
+  --overlay: rgba(20, 18, 15, .36);
+  --shimmer: rgba(255, 255, 255, .65);
+  --glass: rgba(242, 247, 245, .92);
+  --glass-2: rgba(251, 253, 252, .94);
+  --glass-border: rgba(24, 52, 48, .10);
+  --ink-hover: #31403e;
+  --flash-bg: #dcebe6;
+  --chip-bg: #e4ebe8;
+  --accent-deep: #0d4f4d;
+  --mod-bg: #dfe7ea;
+  --mod-fg: #3f5a63;
+  --warm-deep: #7d4a11;
+  --hover-2: #e0eae6;
+  --press-bg: #dae6e2;
+  --press-bg-2: #cfdcd8;
+  --danger-line: #e9c5be;
+  --scrim: rgba(18, 34, 32, .32);
+  --scrim-soft: rgba(18, 34, 32, .28);
+  --lift-shadow: 0 -8px 30px rgba(18, 34, 32, .15);
+  --lift-shadow-2: 0 -8px 30px rgba(18, 34, 32, .18);
+  --fab-shadow: 0 6px 20px rgba(24, 52, 48, .28);
+  --focus-rgb: 20, 110, 107;
+  --seg-shadow: 0 1px 3px rgba(24, 52, 48, .08);
+  --on-ink-mute: #a9b7b4;
+}
+
+html[data-theme='f'] {
+  --paper: #f1f2e3;
+  --paper-2: #f7f8ec;
+  --card: #fcfdf5;
+  --ink: #262a1c;
+  --ink-2: #5a6247;
+  --ink-3: #77805f;
+  --line: #dfe3ca;
+  --dot: #cbd2b0;
+  --accent: #4f702f;
+  --accent-soft: #e6eed6;
+  --warm: #96601f;
+  --warm-soft: #f6e8d4;
+  --blue: #546d81;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(40, 44, 28, .05), 0 5px 18px rgba(40, 44, 28, .06);
+  --font: -apple-system, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+  /* 补充组 */
+  --on-accent: #ffffff;
+  --on-ink: #f7f8ec;
+  --danger: #94402c;
+  --danger-soft: #f5ddd6;
+  --hover: #e7ebd6;
+  --overlay: rgba(20, 18, 15, .36);
+  --shimmer: rgba(255, 255, 255, .65);
+  --glass: rgba(247, 248, 236, .92);
+  --glass-2: rgba(252, 253, 245, .94);
+  --glass-border: rgba(40, 44, 28, .10);
+  --ink-hover: #3c4130;
+  --flash-bg: #e9e7c4;
+  --chip-bg: #e8ead9;
+  --accent-deep: #35501f;
+  --mod-bg: #e0e6e2;
+  --mod-fg: #40594b;
+  --warm-deep: #74450f;
+  --hover-2: #e6ead6;
+  --press-bg: #e3e6d2;
+  --press-bg-2: #d8dcc2;
+  --danger-line: #e9c6bd;
+  --scrim: rgba(34, 38, 24, .32);
+  --scrim-soft: rgba(34, 38, 24, .28);
+  --lift-shadow: 0 -8px 30px rgba(34, 38, 24, .15);
+  --lift-shadow-2: 0 -8px 30px rgba(34, 38, 24, .18);
+  --fab-shadow: 0 6px 20px rgba(40, 44, 28, .28);
+  --focus-rgb: 79, 112, 47;
+  --seg-shadow: 0 1px 3px rgba(40, 44, 28, .08);
+  --on-ink-mute: #b3baa1;
+}
+
+html[data-theme='g'] {
+  --paper: #f9eef0;
+  --paper-2: #fdf6f7;
+  --card: #fffafb;
+  --ink: #32262a;
+  --ink-2: #6b5459;
+  --ink-3: #8a7278;
+  --line: #eedddf;
+  --dot: #e2cbd0;
+  --accent: #a3456b;
+  --accent-soft: #f7dde6;
+  --warm: #8e6121;
+  --warm-soft: #f8ead3;
+  --blue: #65678b;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(58, 38, 42, .05), 0 8px 26px rgba(58, 38, 42, .06);
+  --font: -apple-system, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+  /* 补充组 */
+  --on-accent: #ffffff;
+  --on-ink: #fdf6f7;
+  --danger: #8f3a35;
+  --danger-soft: #f7dcda;
+  --hover: #f1dfe1;
+  --overlay: rgba(20, 18, 15, .36);
+  --shimmer: rgba(255, 255, 255, .70);
+  --glass: rgba(253, 246, 247, .92);
+  --glass-2: rgba(255, 250, 251, .94);
+  --glass-border: rgba(58, 38, 42, .10);
+  --ink-hover: #473a3e;
+  --flash-bg: #f4e3c8;
+  --chip-bg: #f0e3e4;
+  --accent-deep: #7a2547;
+  --mod-bg: #e6e3ea;
+  --mod-fg: #514a63;
+  --warm-deep: #6f4a12;
+  --hover-2: #f0dde0;
+  --press-bg: #eedbdd;
+  --press-bg-2: #e6ced2;
+  --danger-line: #ecc7c4;
+  --scrim: rgba(44, 30, 33, .32);
+  --scrim-soft: rgba(44, 30, 33, .28);
+  --lift-shadow: 0 -8px 30px rgba(44, 30, 33, .15);
+  --lift-shadow-2: 0 -8px 30px rgba(44, 30, 33, .18);
+  --fab-shadow: 0 6px 20px rgba(50, 38, 42, .28);
+  --focus-rgb: 163, 69, 107;
+  --seg-shadow: 0 1px 3px rgba(50, 38, 42, .08);
+  --on-ink-mute: #bfa9ae;
+}
+
+html[data-theme='h'] {
+  --paper: #12171f;
+  --paper-2: #161c26;
+  --card: #1d242f;
+  --ink: #e8edf4;
+  --ink-2: #b3bcc9;
+  --ink-3: #8a95a3;
+  --line: #2b3441;
+  --dot: #3f4a59;
+  --accent: #d9b47c;
+  --accent-soft: #32291c;
+  --warm: #e09a72;
+  --warm-soft: #3a2a21;
+  --blue: #8fb0cf;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .50), 0 10px 32px rgba(0, 0, 0, .45);
+  --font: -apple-system, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+  /* 补充组（深色策略同 C：暗底提亮强调 → 深字，--accent-deep/--warm-deep = 本身） */
+  --on-accent: #12171f;
+  --on-ink: #12171f;
+  --danger: #e4918c;
+  --danger-soft: #3a2422;
+  --hover: #202834;
+  --overlay: rgba(0, 0, 0, .60);
+  --shimmer: rgba(255, 255, 255, .06);
+  --glass: rgba(22, 28, 38, .92);
+  --glass-2: rgba(22, 28, 38, .94);
+  --glass-border: rgba(255, 255, 255, .07);
+  --ink-hover: #d3dae4;
+  --flash-bg: #3a3222;
+  --chip-bg: #232b37;
+  --accent-deep: #d9b47c;
+  --mod-bg: #232c36;
+  --mod-fg: #9fc0dd;
+  --warm-deep: #e09a72;
+  --hover-2: #202834;
+  --press-bg: #262f3c;
+  --press-bg-2: #2b3441;
+  --danger-line: #5a3733;
+  --scrim: rgba(0, 0, 0, .60);
+  --scrim-soft: rgba(0, 0, 0, .55);
+  --lift-shadow: 0 -8px 30px rgba(0, 0, 0, .50);
+  --lift-shadow-2: 0 -8px 30px rgba(0, 0, 0, .55);
+  --fab-shadow: 0 6px 20px rgba(0, 0, 0, .50);
+  --focus-rgb: 217, 180, 124;
+  --seg-shadow: 0 1px 3px rgba(0, 0, 0, .50);
+  --on-ink-mute: #5a6470;
+}
+
+/* [Themes] 纹理层：写在 body 的 background-image（spec §5：不用 body::before /
+   background-attachment:fixed，避免绘制顺序与 iOS 滚动抖动）。各层 alpha ≤ .05，
+   对比度最坏值见 spec §4.3。linear 层天然无限重复，无需 background-size。 */
+
+/* d 燕麦亚麻：0°/90° 1px 经纬（4px 周期）+ 11px 纬节 */
+html[data-theme='d'] body {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(45, 40, 35, .050) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(45, 40, 35, .038) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(0deg, rgba(146, 91, 27, .030) 0 2px, transparent 2px 11px);
+}
+
+/* e 雾青水彩：4 团径向晕染，不同尺寸 + 负偏移打散规律 */
+html[data-theme='e'] body {
+  background-image:
+    radial-gradient(58% 46% at 18% 12%, rgba(20, 110, 107, .050), transparent 72%),
+    radial-gradient(46% 40% at 86% 22%, rgba(148, 92, 30, .035), transparent 74%),
+    radial-gradient(52% 44% at 32% 88%, rgba(20, 110, 107, .032), transparent 76%),
+    radial-gradient(42% 36% at 76% 74%, rgba(30, 42, 41, .028), transparent 80%);
+  background-size: 560px 520px, 480px 460px, 620px 560px, 420px 400px;
+  background-position: 0 0, 140px 90px, -60px 40px, 260px 180px;
+  background-repeat: repeat;
+}
+
+/* f 竹青条纹：115° 主条纹 1px/7px + 29px 竹节 + 25° 极淡交叉线 */
+html[data-theme='f'] body {
+  background-image:
+    repeating-linear-gradient(115deg, rgba(38, 42, 28, .050) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(115deg, rgba(150, 96, 31, .035) 0 2px, transparent 2px 29px),
+    repeating-linear-gradient(25deg, rgba(38, 42, 28, .022) 0 1px, transparent 1px 13px);
+}
+
+/* g 樱雾花笺：84×84 内联 SVG 瓦片（五瓣花 + 3 散瓣 + 金蕊），只用基础图形 */
+html[data-theme='g'] body {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='84'%20height='84'%20viewBox='0%200%2084%2084'%3E%3Cg%20fill='%23a3456b'%20fill-opacity='.05'%3E%3Cg%20transform='translate(26%2026)'%3E%3Cellipse%20cx='0'%20cy='-7.2'%20rx='2.7'%20ry='6.4'%20transform='rotate(0)'/%3E%3Cellipse%20cx='0'%20cy='-7.2'%20rx='2.7'%20ry='6.4'%20transform='rotate(72)'/%3E%3Cellipse%20cx='0'%20cy='-7.2'%20rx='2.7'%20ry='6.4'%20transform='rotate(144)'/%3E%3Cellipse%20cx='0'%20cy='-7.2'%20rx='2.7'%20ry='6.4'%20transform='rotate(216)'/%3E%3Cellipse%20cx='0'%20cy='-7.2'%20rx='2.7'%20ry='6.4'%20transform='rotate(288)'/%3E%3C/g%3E%3Cellipse%20cx='63'%20cy='52'%20rx='2.3'%20ry='5.6'%20transform='rotate(38%2063%2052)'/%3E%3Cellipse%20cx='16'%20cy='66'%20rx='2'%20ry='4.8'%20transform='rotate(-52%2016%2066)'/%3E%3Cellipse%20cx='58'%20cy='14'%20rx='1.8'%20ry='4.4'%20transform='rotate(104%2058%2014)'/%3E%3C/g%3E%3Ccircle%20cx='26'%20cy='26'%20r='1.2'%20fill='%238e6121'%20fill-opacity='.045'/%3E%3C/svg%3E");
+  background-size: 84px 84px;
+  background-repeat: repeat;
+}
+
+/* h 墨靛呢格：0°/90° 金线 1px/26px + 78px 宽白线 2px + 3px 绒面噪点 */
+html[data-theme='h'] body {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(217, 180, 124, .050) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(90deg, rgba(217, 180, 124, .040) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 2px, transparent 2px 78px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .025) 0 2px, transparent 2px 78px),
+    radial-gradient(rgba(255, 255, 255, .045) .6px, transparent 1.2px);
+  background-size: auto, auto, auto, auto, 3px 3px;
+}
+
+/* 主题 h：桌面关键浮层顶边高光（同 C 的深色策略） */
+@media (min-width: 769px) {
+  html[data-theme="h"] .sheet-pop,
+  html[data-theme="h"] .chat,
+  html[data-theme="h"] .pop-card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .04); }
+}
+
+/* 打印：纹理纸不落纸（spec §5） */
+@media print {
+  html[data-theme] body { background-image: none; }
+}
+
 /* 主题 C：桌面关键浮层顶边高光（SPEC §3 深色 shadow 策略第 3 条）；
    移动底部弹层的深色阴影由 --lift-shadow* 令牌承担，故只作用桌面段 */
 @media (min-width: 769px) {
@@ -1006,6 +1323,16 @@ html[data-theme='c'] {
    [Night5-p2pack] --on-ink-mute 令牌接管（A 组值 = 基线原字面量 #cfc7b8），
    沙箱初版的 html[data-theme=b|c] 覆盖规则在终态退役，此处不落双真源。 */
 
-/* [Theme-port] 设置页主题色板（三主题 --paper/--accent/--warm 微缩预览） */
+/* [Theme-port] 设置页主题色板（微缩预览）。
+   [Themes] 色卡必须固定为该主题自身的 paper/accent/warm：若沿用 var(--paper) 等，
+   所有色卡都会显示「当前主题」的配色而无法区分。故按 .theme-x 逐条硬编码。 */
 .theme-swatch { display: inline-flex; align-items: center; gap: 8px; }
 .theme-swatch .swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); background: linear-gradient(135deg, var(--paper) 0 33%, var(--accent) 33% 66%, var(--warm) 66% 100%); }
+.theme-a .swatch { background: linear-gradient(135deg, #f7f3ea 0 33%, #7d8f69 33% 66%, #c9805a 66% 100%); }
+.theme-b .swatch { background: linear-gradient(135deg, #eef2f6 0 33%, #2f68a8 33% 66%, #b8573a 66% 100%); }
+.theme-c .swatch { background: linear-gradient(135deg, #14120f 0 33%, #9db98a 33% 66%, #e0a179 66% 100%); }
+.theme-d .swatch { background: linear-gradient(135deg, #f1ece2 0 33%, #3f5a76 33% 66%, #925b1b 66% 100%); }
+.theme-e .swatch { background: linear-gradient(135deg, #e9f0ee 0 33%, #146e6b 33% 66%, #945c1e 66% 100%); }
+.theme-f .swatch { background: linear-gradient(135deg, #f1f2e3 0 33%, #4f702f 33% 66%, #96601f 66% 100%); }
+.theme-g .swatch { background: linear-gradient(135deg, #f9eef0 0 33%, #a3456b 33% 66%, #8e6121 66% 100%); }
+.theme-h .swatch { background: linear-gradient(135deg, #12171f 0 33%, #d9b47c 33% 66%, #e09a72 66% 100%); }

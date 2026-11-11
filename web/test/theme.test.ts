@@ -108,7 +108,8 @@ describe('theme.ts · 读写与 DOM 联动', () => {
     expect(fn).not.toHaveBeenCalled();
     off();
     expect(isTheme('b')).toBe(true);
-    expect(isTheme('d')).toBe(false);
+    for (const code of ['d', 'e', 'f', 'g', 'h']) expect(isTheme(code)).toBe(true);
+    expect(isTheme('z')).toBe(false);
   });
 
   it('持久化恢复：新模块加载读 sa.theme，合法值生效，非法值回退 a', async () => {
@@ -122,47 +123,81 @@ describe('theme.ts · 读写与 DOM 联动', () => {
     expect(fresh2.getTheme()).toBe('a'); // 非法值回退米纸
   });
 
-  it('THEMES 三主题顺序与 label key', () => {
-    expect(THEMES.map((t) => t.code)).toEqual(['a', 'b', 'c']);
+  it('THEMES 八主题顺序与 label key', () => {
+    expect(THEMES.map((t) => t.code)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
     expect(THEMES.map((t) => t.labelKey)).toEqual([
       'theme.paper',
       'theme.frost',
       'theme.night',
+      'theme.oatlinen',
+      'theme.watercolor',
+      'theme.bamboo',
+      'theme.sakura',
+      'theme.tweed',
     ]);
+  });
+
+  it('THEME_COLORS 与 THEMES 一一对应（d–h 取各主题 --paper）；新主题可持久化', () => {
+    expect(Object.keys(THEME_COLORS).sort()).toEqual(THEMES.map((t) => t.code).sort());
+    expect(THEME_COLORS.d).toBe('#f1ece2');
+    expect(THEME_COLORS.e).toBe('#e9f0ee');
+    expect(THEME_COLORS.f).toBe('#f1f2e3');
+    expect(THEME_COLORS.g).toBe('#f9eef0');
+    expect(THEME_COLORS.h).toBe('#12171f');
+    document.head.innerHTML = '<meta name="theme-color" content="#f7f3ea" />';
+    setTheme('g');
+    expect(getTheme()).toBe('g');
+    expect(localStorage.getItem('sa.theme')).toBe('g');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('g');
+    expect(
+      document.querySelector('meta[name="theme-color"]')!.getAttribute('content'),
+    ).toBe(THEME_COLORS.g);
   });
 });
 
 describe('设置页渲染「外观主题」单选组', () => {
-  it('三 radio、当前主题 .on + aria-checked，label 走 i18n', async () => {
+  it('八 radio、当前主题 .on + aria-checked，label 走 i18n', async () => {
     setTheme('b');
     const html = await renderSettings({ view: 'settings' });
     expect(html).toContain('data-act="set-theme"');
     expect(html).toContain('role="radio"');
-    expect(html.match(/data-act="set-theme"/g)).toHaveLength(3);
+    expect(html.match(/data-act="set-theme"/g)).toHaveLength(8);
+    for (const code of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      expect(html).toContain(`theme-${code}`);
+    }
     expect(html).toContain('theme-b on');
-    expect(html).toContain('theme-a');
     expect(html).toContain('米纸');
     expect(html).toContain('霜蓝瓷');
     expect(html).toContain('夜墨');
+    expect(html).toContain('燕麦亚麻');
+    expect(html).toContain('雾青水彩');
+    expect(html).toContain('竹青条纹');
+    expect(html).toContain('樱雾花笺');
+    expect(html).toContain('墨靛呢格');
   });
 
   it('移动版同款结构（renderMobile 与 render 一致），且无预览卡', async () => {
     const html = await renderSettingsMobile({ view: 'settings' });
     expect(html).toContain('data-act="set-theme"');
-    expect(html.match(/data-act="set-theme"/g)).toHaveLength(3);
+    expect(html.match(/data-act="set-theme"/g)).toHaveLength(8);
     for (const h of [await renderSettings({ view: 'settings' }), html]) {
       expect(h).not.toContain('theme-card'); // 预览卡为沙箱夜班功能，移植排除
       expect(h).not.toContain('mini-day');
     }
   });
 
-  it('七目录 theme.paper/frost/night + settings.theme/themeHint key 全齐', () => {
+  it('七目录 theme.a–h + settings.theme/themeHint key 全齐', () => {
     const keys = [
       'settings.theme',
       'settings.themeHint',
       'theme.paper',
       'theme.frost',
       'theme.night',
+      'theme.oatlinen',
+      'theme.watercolor',
+      'theme.bamboo',
+      'theme.sakura',
+      'theme.tweed',
     ] as const;
     for (const l of LANGS) {
       for (const k of keys) {
