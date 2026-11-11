@@ -12,6 +12,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { HABIT_MAX_CARDS } from '@serai-agenda/shared';
 import { applyOps } from '../../src/domain/apply.js';
 import { undoChange } from '../../src/domain/undo.js';
 import { currentVersion, runMigrations } from '../../src/db/migrate.js';
@@ -962,5 +963,192 @@ describe('迁移 012：seeded_months + 历史缺口月补齐', () => {
       1,
     );
     db.close();
+  });
+});
+
+describe('[MonthUx-fixR9] habit.add 全组合枚举：任何路径无 500，undo 精确还原每卡原槽与原 checked', () => {
+  const SLOTS = [0, 1, 2, 3];
+  const subsets: number[][] = [];
+  for (let mask = 0; mask < 16; mask++)
+    subsets.push(SLOTS.filter((i) => mask & (1 << i)));
+  const afters: (number | null | undefined)[] = [undefined, null, 0, 1, 2, 3];
+
+  for (const sub of subsets) {
+    for (const after of afters) {
+      const label = `{${sub.join()}} after=${after === undefined ? '∅(append)' : after}`;
+      it(label, () => {
+        const t = makeCtx();
+        for (const i of sub)
+          t.db
+            .prepare(
+              'INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, ?, ?, ?, 1)',
+            )
+            .run(M, i, `H${i}`, `[${i + 1}]`);
+        const before = dumpAll(t.db);
+        const op =
+          after === undefined
+            ? { op: 'habit.add' as const, month: M, name: 'N' }
+            : after === null
+              ? { op: 'habit.add' as const, month: M, name: 'N', after: null }
+              : { op: 'habit.add' as const, month: M, name: 'N', after };
+        let res: { changeId: string | null } | undefined;
+        let err: unknown;
+        try {
+          res = applyOps(t.ctx, [op], meta());
+        } catch (e) {
+          err = e;
+        }
+        // 真满 4 张：任何 after 都 400，零写入
+        if (sub.length >= HABIT_MAX_CARDS) {
+          expect(err, label).toBeInstanceOf(AppError);
+          expect((err as AppError).code, label).toBe('ValidationError');
+          expect(dumpAll(t.db), label).toEqual(before);
+          return;
+        }
+        // 锚点缺行：NotFound，零写入
+        if (typeof after === 'number' && !sub.includes(after)) {
+          expect(err, label).toBeInstanceOf(AppError);
+          expect((err as AppError).code, label).toBe('NotFound');
+          expect(dumpAll(t.db), label).toEqual(before);
+          return;
+        }
+        // R9/R2 核心：其余全部组合必须成功，不得抛（尤其不得 CHECK 越界 500）
+        expect(err, label).toBeUndefined();
+        expect(res?.changeId, label).not.toBeNull();
+        const rows = t.db
+          .prepare(
+            'SELECT idx, name, checked FROM habits WHERE month = ? ORDER BY idx ASC',
+          )
+          .all(M) as { idx: number; name: string; checked: string }[];
+        expect(rows.length, label).toBe(sub.length + 1);
+        for (const r of rows) {
+          expect(r.idx, `落位越界 ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(0);
+          expect(r.idx, `落位越界 ${JSON.stringify(r)}`).toBeLessThanOrEqual(3);
+        }
+        const order = rows.map((r) => r.name);
+        const oldOrder = order.filter((x) => x !== 'N');
+        const names = sub.map((i) => `H${i}`);
+        if (after === undefined) {
+          // append → 最小空闲槽；老行原位不动
+          const free = SLOTS.find((i) => !sub.includes(i))!;
+          expect(rows.find((r) => r.name === 'N')!.idx, label).toBe(free);
+          expect(oldOrder, label).toEqual(names);
+        } else {
+          // 插位：老卡相对次序保持
+          expect(oldOrder, label).toEqual(names);
+          if (after === null) expect(order[0], label).toBe('N');
+          else expect(order[order.indexOf('N') - 1], '新卡紧跟锚点').toBe(`H${after}`);
+        }
+        // 老卡 checked 数据原样
+        for (const i of sub)
+          expect(rows.find((r) => r.name === `H${i}`)!.checked, label).toBe(`[${i + 1}]`);
+        // R9 核心：undo 把每卡还原回原槽（快照必须覆盖腾空的高位旧槽）
+        undoChange(t.ctx, res!.changeId!, { userId: USER_ID, role: 'owner' });
+        expect(dumpAll(t.db), `undo 应还原 {${sub.join()}} 原槽原数据`).toEqual(before);
+      });
+    }
+  }
+
+  it('R9 最小复现：仅 idx3 有卡 → habit.add after=null 压缩 → undo 还原 H3@3（checked=[4]）', () => {
+    const t = makeCtx();
+    t.db
+      .prepare(
+        "INSERT INTO habits(month, idx, name, checked, updated_at) VALUES (?, 3, 'H3', '[4]', 1)",
+      )
+      .run(M);
+    const before = dumpAll(t.db);
+    const r = applyOps(
+      t.ctx,
+      [{ op: 'habit.add', month: M, name: 'N', after: null }],
+      meta(),
+    );
+    expect(
+      t.db.prepare('SELECT idx, name FROM habits WHERE month = ? ORDER BY idx').all(M),
+    ).toEqual([
+      { idx: 0, name: 'N' },
+      { idx: 1, name: 'H3' },
+    ]);
+    undoChange(t.ctx, r.changeId!, { userId: USER_ID, role: 'owner' });
+    expect(dumpAll(t.db), '旧实现 keys=0..n 漏 idx3 → H3 丢失').toEqual(before);
+  });
+});
+
+describe('[MonthUx-fixR11] month.patch 新建行种入前查 seeded 标记', () => {
+  it('month.patch → undo → GET → 再 month.patch：不重种（0 todos/0 habits），标记持久', () => {
+    const t = makeCtx();
+    const r1 = applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 3 }], meta());
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M),
+    ).toEqual({ c: 3 });
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?').get(M),
+    ).toEqual({ c: 1 });
+    undoChange(t.ctx, r1.changeId!, { userId: USER_ID, role: 'owner' });
+    // undo：months 行与种子回收，seeded_months 标记持久
+    expect(t.db.prepare('SELECT 1 FROM months WHERE month = ?').get(M)).toBeUndefined();
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M),
+    ).toEqual({ c: 0 });
+    expect(
+      t.db.prepare('SELECT 1 FROM seeded_months WHERE month = ?').get(M),
+    ).toBeTruthy();
+    seedMonthOnRead(t.db, M, T0 + 1000); // GET：已标记 → 不补种
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M),
+    ).toEqual({ c: 0 });
+    // 再 month.patch：行缺失但已标记 → 只建业务行，零种子
+    const r2 = applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 2 }], meta());
+    expect(r2.changeId).not.toBeNull();
+    expect(t.db.prepare('SELECT rate FROM months WHERE month = ?').get(M)).toEqual({
+      rate: 2,
+    });
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M),
+    ).toEqual({ c: 0 });
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?').get(M),
+    ).toEqual({ c: 0 });
+    // r2 可撤销且只回收业务行
+    const b2 = dumpAll(t.db);
+    undoChange(t.ctx, r2.changeId!, { userId: USER_ID, role: 'owner' });
+    expect(t.db.prepare('SELECT 1 FROM months WHERE month = ?').get(M)).toBeUndefined();
+    expect(
+      t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M),
+    ).toEqual({ c: 0 });
+    expect(
+      t.db.prepare('SELECT 1 FROM seeded_months WHERE month = ?').get(M),
+    ).toBeTruthy();
+    void b2;
+  });
+
+  it('HTTP 闭环：先 month.patch 后 undo 再 month.patch，GET 恒 0 todo（无重复种入）', async () => {
+    const a = await makeApp();
+    const { cookie } = await a.loginCookie();
+    const post = async (ops: unknown[]) =>
+      a.inject({
+        method: 'POST',
+        url: '/api/ops',
+        headers: { cookie, ...CSRF },
+        payload: { ops },
+      });
+    const M2 = '2026-12';
+    const r1 = await post([{ op: 'month.patch', month: M2, rate: 3 }]);
+    expect(r1.statusCode).toBe(200);
+    const undo = await a.inject({
+      method: 'POST',
+      url: `/api/changes/${(r1.json() as { changeId: string }).changeId}/undo`,
+      headers: { cookie, ...CSRF },
+    });
+    expect(undo.statusCode).toBe(200);
+    await a.inject({ method: 'GET', url: `/api/months/${M2}`, headers: { cookie } });
+    const r2 = await post([{ op: 'month.patch', month: M2, rate: 1 }]);
+    expect(r2.statusCode).toBe(200);
+    const v = (await (
+      await a.inject({ method: 'GET', url: `/api/months/${M2}`, headers: { cookie } })
+    ).json()) as { rate: number; todos: unknown[]; habits: unknown[] };
+    expect(v.rate).toBe(1);
+    expect(v.todos.length).toBe(0); // 已标记月：零补种
+    expect(v.habits.length).toBe(0);
+    await a.app.close();
   });
 });

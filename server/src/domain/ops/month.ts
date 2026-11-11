@@ -100,9 +100,12 @@ export const monthPatch: OpHandler<OpOf<'month.patch'>> = {
     // [MonthUx-fixR3] 新建 months 行 = 该月第一次被业务写入（可能先于任何 GET）：
     // 同一 applyOps 事务内种入 3 todos + 1 habit 并落标记，杜绝「先 month.patch
     // 后 GET → 永不补种」的 0 TO DO/0 习惯月。
-    const isNew = !readRow(db, keyOf('months', [op.month]));
+    // [MonthUx-fixR11] 种入前必须查 seeded_months 标记：undo 会删 months 行但标记
+    // 持久（R3 设计），只看 months 行缺失会把「撤销过的已标记月」误判为新 month
+    // 重种——标记后永不补种对 GET 与 month.patch 两条路径一致生效。
+    const cur = readRow(db, keyOf('months', [op.month]));
     upsertMerged(db, 'months', [op.month], patch, now);
-    if (isNew) {
+    if (!cur && !isMonthSeeded(db, op.month)) {
       const seed = materializeMonth(db, op.month, now);
       mergeExtra(extra, seed.keys, seed.before);
       markMonthSeeded(db, op.month, now);
@@ -289,8 +292,15 @@ function planHabitAdd(
   newIdx = rankIdx;
   const moves: { from: number; to: number }[] = [];
   rows.forEach((r, k) => moves.push({ from: r.idx, to: k < newIdx ? k : k + 1 }));
-  const keys: number[] = [];
-  for (let i = 0; i <= n; i++) keys.push(i);
+  // [MonthUx-fixR9] 快照键 = 全部原槽 ∪ 全部新槽 ∪ 落点（union 后升序去重）：
+  // 只记 0..n 会漏掉压缩后腾空的旧高位槽（如仅 idx3 有卡时 n=1，3 不在 0..1），
+  // 该行被重排搬走却不在 change 记录里 → undo 无法还原，直接丢卡。
+  const keySet = new Set<number>([newIdx]);
+  for (const mv of moves) {
+    keySet.add(mv.from);
+    keySet.add(mv.to);
+  }
+  const keys = [...keySet].sort((a, b) => a - b);
   return { newIdx, moves, renumber: true, keys };
 }
 
