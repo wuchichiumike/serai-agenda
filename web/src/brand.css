@@ -1,0 +1,18 @@
+/**
+ * [Brand-v4] 透明 logo 接入（去掉原 #f7f3ea 纸底，随主题变化）。
+ * 标记本身是深墨线条 + 灰绿圆点：浅色主题直接可见；深色主题（c 夜墨 / h 墨靛呢格）
+ * 用 invert + hue-rotate(180deg) 反成浅色且保住色相。
+ * 导航品牌位原本靠 .brand-mark 的 --ink 底色衬托，透明图下需去底，否则深线压深底不可见。
+ */
+.brand-mark.brand-logo {
+  background: transparent;
+}
+
+html[data-theme='c'] .login-logo,
+html[data-theme='h'] .login-logo,
+html[data-theme='c'] .brand-logo,
+html[data-theme='h'] .brand-logo,
+html[data-theme='c'] .more-logo,
+html[data-theme='h'] .more-logo {
+  filter: invert(1) hue-rotate(180deg);
+}

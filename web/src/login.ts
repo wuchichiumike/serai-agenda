@@ -12,7 +12,7 @@ export function mount(onSuccess: () => void): void {
   if (!root) return;
   root.innerHTML = `
   <div class="login-wrap">
-    <img class="login-logo" src="logo-lockup-v3.png?v=5" alt="SerAI Agenda" width="176" height="176" style="width:176px;height:176px">
+    <img class="login-logo" src="logo-lockup-v4.png" alt="SerAI Agenda" width="176" height="176" style="width:176px;height:176px">
     <div class="sheet">
       <div class="brand" style="padding-bottom:8px">
         <div>
