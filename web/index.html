@@ -25,6 +25,18 @@
         document.documentElement.setAttribute('data-theme', t);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'b' ? '#eef2f6' : t === 'c' ? '#14120f' : '#f7f3ea');
+        // [MonthUx-mobile9] iOS 主屏 web app 检测（补底部安全区用）：display-mode 媒体查询不命中
+        // （本站是 apple-mobile-web-app-capable 私有模式，无 manifest）、navigator.standalone 在
+        // iOS 26 已移除——三信号取并集，UA 缺 "Safari" 标记是主屏模式的经典特征。
+        (function () {
+          var ua = navigator.userAgent;
+          var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          if (!isIOS) return;
+          var s = navigator.standalone === true
+            || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+            || !/Safari\//.test(ua);
+          if (s) document.documentElement.classList.add('ios-pwa');
+        })();
       })();
     </script>
   </head>
