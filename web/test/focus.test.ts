@@ -10,7 +10,13 @@
 
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { captureFocus, hasDraft, noteInput, restoreFocus } from '../src/refresh.js';
+import {
+  captureFocus,
+  confirmDrafts,
+  hasDraft,
+  noteInput,
+  restoreFocus,
+} from '../src/refresh.js';
 
 function mountInput(bind: string, value: string): HTMLInputElement {
   document.body.innerHTML = `<div id="view"><input data-bind="${bind}" data-scope="day:2026-11-09" value="${value}"></div>`;
@@ -99,5 +105,44 @@ describe('restoreFocus 两层语义（R4）', () => {
     expect(el2.value).toBe('keep');
     expect(document.activeElement).toBe(el2);
     expect(el2.selectionStart).toBe(2);
+  });
+});
+
+describe('R10：draft 修订确认清除（confirmDrafts 落库回执）', () => {
+  it('落库回执后 draft 清除：后续远端同字段更新不被陈旧 draft 遮蔽', () => {
+    const bind = 'slot:2026-11-09:13';
+    const el = mountInput(bind, 'saved-local');
+    el.focus();
+    const f = captureFocus();
+    noteInput(bind, 'saved-local');
+    confirmDrafts(); // sync 'saved' 回执：该修订已确认落库
+    expect(hasDraft(bind)).toBe(false);
+    const el2 = mountInput(bind, 'remote-later'); // 远端更新后重渲染
+    restoreFocus(view(), f);
+    expect(el2.value).toBe('remote-later'); // 采用服务端新值（缺陷行为：停留 saved-local）
+  });
+
+  it('回执后确认窗口内新键入：新修订 draft 保留，不被旧确认清除', () => {
+    const bind = 'slot:2026-11-09:14';
+    noteInput(bind, 'saved-local');
+    confirmDrafts(); // 上一修订确认
+    noteInput(bind, 'final'); // 回执之后的新键入（更新修订）
+    expect(hasDraft(bind)).toBe(true);
+    const el = mountInput(bind, 'saved-local'); // 服务端只有上一修订
+    el.focus();
+    const f = captureFocus();
+    noteInput(bind, 'final'); // 捕获期间继续编辑
+    restoreFocus(view(), f);
+    expect(el.value).toBe('final'); // 最新 draft 不被吞
+    confirmDrafts(); // final 自身落库回执 → 才清除
+    expect(hasDraft(bind)).toBe(false);
+  });
+
+  it('confirmDrafts 幂等且空表安全', () => {
+    expect(() => confirmDrafts()).not.toThrow();
+    noteInput('slot:2026-11-09:15', 'x');
+    confirmDrafts();
+    confirmDrafts();
+    expect(hasDraft('slot:2026-11-09:15')).toBe(false);
   });
 });

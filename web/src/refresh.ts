@@ -11,6 +11,8 @@
  * 干净聚焦字段采用服务端新值（远端更新不被旧值遮住），脏字段按最新 draft
  * 恢复（慢 GET 迟到的旧快照不得盖掉未落库输入）；渲染代号（renderToken，
  * main.ts）使 invalidate 期间落地的高架旧响应作废。
+ * [MonthUx-fixR10] draft 清除绑定字段修订确认（confirmDrafts，main.ts 订阅
+ * sync 'saved' 回执）——落库成功的编辑不再以陈旧 draft 永久遮蔽后续远端更新。
  */
 
 import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
@@ -82,14 +84,32 @@ export interface FocusInfo {
 }
 
 /**
- * 脏字段登记：data-bind → 用户最新输入（委托 input 监听写入）。
- * 重渲染落地后，服务端值 == draft 即视为已确认并清除；否则 draft 继续
- * 覆盖渲染值——旧快照/迟到响应永远盖不掉未落库的编辑。
+ * 脏字段登记：data-bind → 用户最新输入 + 编辑修订号（委托 input 监听写入，
+ * noteInput 每次键入递增全局修订序列）。清除只认「字段修订确认」：
+ * - 落库回执确认（confirmDrafts）：sync 状态到 'saved' = 队列排空且服务端
+ *   接受——此刻已记录的 draft 修订全部落库 → 清除；确认窗口内的新键入使
+ *   成功时队列非空、状态停在 saving 不发回执 → 最新 draft 不被吞（[MonthUx-fixR10]）；
+ * - 相等确认（restoreFocus）：重渲染时服务端值 == draft → 已确认 → 清除。
+ * 未确认的 draft 继续覆盖渲染值——旧快照/迟到响应盖不掉未落库的编辑；
+ * 已确认的 draft 必须清除——不得永久遮蔽后续远端更新（R10）。
  */
-const drafts = new Map<string, string>();
+const drafts = new Map<string, { value: string; rev: number }>();
+let revSeq = 0;
 
 export function noteInput(bind: string, value: string): void {
-  drafts.set(bind, value);
+  drafts.set(bind, { value, rev: ++revSeq });
+}
+
+/**
+ * 修订确认回执（main.ts 在 sync 状态 'saved' 时调用）。只清除「本次确认时刻
+ * 之前」记录的修订（rev ≤ 水位）；单线程下二者等价，水位写法显式承载语义：
+ * 确认时若已有更新修订（键入发生在回执之后），那属于下一批未确认写入，不清。
+ */
+export function confirmDrafts(): void {
+  const watermark = revSeq;
+  for (const [bind, d] of [...drafts]) {
+    if (d.rev <= watermark) drafts.delete(bind);
+  }
 }
 
 export function hasDraft(bind: string): boolean {
@@ -139,14 +159,14 @@ export function restoreFocus(root: HTMLElement, f: FocusInfo | null): void {
   if (!el) return;
   const draft = drafts.get(f.bind);
   if (draft !== undefined) {
-    if (el.value === draft) {
-      drafts.delete(f.bind); // 已确认落库：draft 让位给正常恢复路径
+    if (el.value === draft.value) {
+      drafts.delete(f.bind); // 相等确认落库：draft 让位给正常恢复路径
       el.focus();
       setSel(el, f.start, f.end);
     } else {
-      el.value = draft; // 未确认：最新输入覆盖旧快照
+      el.value = draft.value; // 未确认：最新输入覆盖旧快照
       el.focus();
-      setSel(el, draft.length, draft.length);
+      setSel(el, draft.value.length, draft.value.length);
     }
     return;
   }

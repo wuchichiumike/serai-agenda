@@ -63,6 +63,10 @@ let monthsGets = 0;
 let slowResolve: ((v: unknown) => void) | null = null;
 /** 开启后 days GET（首屏之后）返回未决 Promise，由测试手动放行（模拟慢 GET 旧快照迟到） */
 let slowMode = false;
+/** [MonthUx-fixR10] 开启后 api/ops POST 挂起，由 resolveOps(i) 逐个放行（模拟落库在途窗口） */
+let slowOps = false;
+let postOps = 0;
+let opsResolvers: Array<() => void> = [];
 
 class MockES {
   static instances: MockES[] = [];
@@ -111,7 +115,14 @@ vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
   }
   if (/api\/ops/.test(u)) {
     opsBodies.push(String(init?.body ?? ''));
-    return ok(opsRes(++opsN));
+    const n = ++opsN;
+    postOps += 1;
+    if (slowOps) {
+      return new Promise((r) => {
+        opsResolvers.push(() => r(ok(opsRes(n))));
+      });
+    }
+    return ok(opsRes(n));
   }
   if (/api\/agent\/status/.test(u)) return ok({ mode: 'rules', name: '规则' });
   if (/api\/agent\/conversations/.test(u)) return ok({ id: 'conv1', messages: [] });
@@ -126,6 +137,8 @@ async function boot(hash: string): Promise<void> {
   calls = [];
   opsBodies = [];
   opsN = 0;
+  postOps = 0;
+  opsResolvers = [];
   daysGets = 0;
   monthsGets = 0;
   slowResolve = null;
@@ -143,6 +156,8 @@ async function boot(hash: string): Promise<void> {
   );
 }
 
+const resolveOps = (i: number): void => opsResolvers[i]!();
+
 function emitChange(scopes: string[]): void {
   expect(MockES.instances.length).toBeGreaterThan(0);
   MockES.instances[MockES.instances.length - 1]!.emitChange(scopes);
@@ -157,6 +172,7 @@ beforeEach(() => {
   slot9 = 'old';
   todoText = 'A';
   slowMode = false;
+  slowOps = false;
 });
 
 describe('main 集成（真实模块 + mock fetch/EventSource）', () => {
@@ -244,6 +260,68 @@ describe('main 集成（真实模块 + mock fetch/EventSource）', () => {
       () => {
         expect(monthsGets).toBeGreaterThan(m);
         expect(todoEl().value).toBe('C');
+      },
+      { timeout: 1500, polling: 10 },
+    );
+  });
+
+  it('R10：普通输入落库成功后，远端同字段更新不被陈旧 draft 遮蔽', async () => {
+    await boot('#/day/2026-11-09');
+    const el = slotEl();
+    el.focus();
+    el.value = 'saved-local';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true })); // noteInput + enqueue(400ms)
+    await vi.waitFor(
+      () => expect(opsBodies.some((b) => b.includes('saved-local'))).toBe(true), // POST 成功回执
+      { timeout: 1500, polling: 10 },
+    );
+    const g = daysGets;
+    await sleep(50);
+    expect(daysGets).toBe(g); // 正常保存路径无多余重绘（回执只清 draft，不渲染）
+
+    slot9 = 'remote-later'; // 远端写同字段（本设备无重渲染——缺陷的滋生窗口）
+    emitChange(['day:2026-11-09']);
+    await vi.waitFor(
+      () => {
+        const e2 = slotEl();
+        expect(e2.value).toBe('remote-later'); // 缺陷行为：value 停留 saved-local
+        expect(e2.getAttribute('value')).toBe('remote-later'); // 渲染值（defaultValue）也是新值
+        expect(document.activeElement).toBe(e2);
+      },
+      { timeout: 1500, polling: 10 },
+    );
+  });
+
+  it('R10b：落库在途（确认窗口）连续键入 → 最新 draft 不被旧确认吞掉', async () => {
+    slowOps = true;
+    await boot('#/day/2026-11-09');
+    const el = slotEl();
+    el.focus();
+    el.value = 'saved-local';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await vi.waitFor(() => expect(postOps).toBe(1)); // 第 1 笔 POST 在途（队列已排空）
+    el.value = 'final';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true })); // 窗口内新修订入队
+
+    slot9 = 'saved-local'; // 第 1 笔被服务端接受
+    resolveOps(0); // 成功回执：队列非空 → 状态 saving，不发确认 → draft 保留
+    await sleep(20);
+    emitChange(['day:2026-11-09']); // 确认窗口内的远端失效 → 重渲染
+    await vi.waitFor(
+      () => {
+        expect(slotEl().value).toBe('final'); // 不被服务端旧值 saved-local 盖回
+      },
+      { timeout: 1500, polling: 10 },
+    );
+
+    await vi.waitFor(() => expect(postOps).toBe(2)); // 第 2 笔（final）发出
+    resolveOps(1); // final 确认落库 → saved 回执 → 清 draft
+    await sleep(20);
+    slot9 = 'remote-later';
+    emitChange(['day:2026-11-09']);
+    await vi.waitFor(
+      () => {
+        expect(slotEl().value).toBe('remote-later'); // 确认之后远端更新正常生效
       },
       { timeout: 1500, polling: 10 },
     );

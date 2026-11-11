@@ -19,6 +19,7 @@ import * as chat from './panels/chat.js';
 import {
   affectsRoute,
   captureFocus,
+  confirmDrafts,
   makeInvalidateHandler,
   monthKeyOf,
   noteInput,
@@ -550,5 +551,13 @@ async function boot(): Promise<void> {
 
 if (typeof window !== 'undefined') {
   window.addEventListener(api.UNAUTHORIZED_EVENT, () => showLogin());
+  // [MonthUx-fixR10] 落库确认回执：sync 'saved' = 队列排空且服务端接受——
+  // 此刻已记录的所有 draft 修订均已落库 → 清除（陈旧 draft 不再永久遮蔽后续
+  // 远端更新）。确认窗口内的新键入使该次成功时队列非空、状态停在 saving
+  // 不发回执（sync.ts saved&&queue.length→saving 语义），最新 draft 不被吞。
+  // 模块级注册一次：重挂载不重复；confirmDrafts 幂等且只清已确认修订。
+  sync.onStatus((s) => {
+    if (s === 'saved') confirmDrafts();
+  });
   void boot();
 }
