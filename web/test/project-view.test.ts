@@ -160,9 +160,9 @@ describe('桌面 render（左列表 + 右单页纸）', () => {
     // 默认展开前两组（逾期、本周到期）：p3（逾期）与 p1（本周）可见
     expect(html).toContain('data-id="p3"');
     expect(html).toContain('data-id="p1"');
-    // 「以后」组默认折叠：组标题在、行不在
+    // [Proj-default-open] 未归档分组默认展开：「以后」组的 p2 也直接可见
     expect(html).toContain('>以后<');
-    expect(html).not.toContain('data-id="p2"');
+    expect(html).toContain('data-id="p2"');
     // 详情五段
     expect(html).toContain('pd-band');
     expect(html).toContain('pd-goal');
@@ -186,12 +186,14 @@ describe('桌面 render（左列表 + 右单页纸）', () => {
     expect(html).toContain('data-id="p1"');
     expect(html).not.toContain('data-id="p2"');
     expect(html).not.toContain('data-id="p3"');
-    // p4（A · 无期限）在默认折叠的「无期限」组里：组标题在、行不在
+    // [Proj-default-open] 未归档分组默认展开：p4（A · 无期限）直接可见
     expect(html).toContain('>无期限<');
-    expect(html).not.toContain('data-id="p4"');
-    localStorage.setItem('sa.projGroups', JSON.stringify({ nodate: true }));
-    const open = await render({ view: 'project' });
-    expect(open).toContain('data-id="p4"');
+    expect(html).toContain('data-id="p4"');
+    // 显式收起后行不再渲染
+    localStorage.setItem('sa.projGroups', JSON.stringify({ nodate: false }));
+    const closed = await render({ view: 'project' });
+    expect(closed).toContain('>无期限<');
+    expect(closed).not.toContain('data-id="p4"');
   });
 
   it('新建两步：newOpen 打开抽屉（仅标题 + 保存/取消）', async () => {
@@ -347,5 +349,18 @@ describe('移动 renderMobile（列表页 / 详情页）', () => {
     expect(html).toContain('data-act="proj-back"');
     expect(html).toContain('pd-week');
     expect(html).toContain('data-act="del-project"');
+  });
+});
+
+describe('[Proj-default-open] 未归档分组默认展开', () => {
+  it('逾期/本周/以后/无期限默认展开，已归档默认收起', async () => {
+    mem.set('sa.projGroups', '{}');
+    const html = await render({ view: 'project' });
+    // 四组的 data-def="1" 表示默认展开
+    for (const k of ['overdue', 'week', 'later', 'nodate']) {
+      expect(html).toContain(`data-g="${k}" data-def="1"`);
+    }
+    // 已归档默认收起
+    expect(html).toContain('data-g="archived" data-def="0"');
   });
 });

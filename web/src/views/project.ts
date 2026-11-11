@@ -56,8 +56,9 @@ export type GroupKey = 'overdue' | 'week' | 'later' | 'nodate' | 'archived';
 const GROUP_META: { key: GroupKey; labelKey: TKey; defaultOpen: boolean }[] = [
   { key: 'overdue', labelKey: 'project.groupOverdue', defaultOpen: true },
   { key: 'week', labelKey: 'project.groupThisWeek', defaultOpen: true },
-  { key: 'later', labelKey: 'project.groupLater', defaultOpen: false },
-  { key: 'nodate', labelKey: 'project.groupNoDate', defaultOpen: false },
+  // [Proj-default-open] 未归档分组一律默认展开；只有「已归档」默认收起
+  { key: 'later', labelKey: 'project.groupLater', defaultOpen: true },
+  { key: 'nodate', labelKey: 'project.groupNoDate', defaultOpen: true },
   { key: 'archived', labelKey: 'project.groupArchived', defaultOpen: false },
 ];
 
