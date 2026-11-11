@@ -25,9 +25,6 @@
         document.documentElement.setAttribute('data-theme', t);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'b' ? '#eef2f6' : t === 'c' ? '#14120f' : '#f7f3ea');
-        // [MonthUx-mobile6] iOS 主屏 PWA：去 viewport-fit=cover 后 env(safe-area-inset-bottom)
-        // 归零，home indicator 垫高消失——standalone 下用固定 34px 补回（全面屏 iPhone 恒定值）。
-        if (window.navigator.standalone === true) document.documentElement.classList.add('ios-standalone');
       })();
     </script>
   </head>
