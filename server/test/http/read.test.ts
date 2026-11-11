@@ -259,3 +259,38 @@ describe('日志不含凭据（docs/10 §2.9）', () => {
     await a.app.close();
   });
 });
+
+describe('[Project-real-rows] 环形进度只统计已写入条目', () => {
+  it('空条目勾选完成不进入 doneCount；写入后再勾选才计 1', async () => {
+    const { a, cookie } = await withCookie();
+    const pid = '4f9a2c74-8f0e-4b7c-9f2a-1d6b5e7c8a90';
+    await a.inject({
+      method: 'POST',
+      url: '/api/ops',
+      headers: { cookie, ...CSRF },
+      payload: { ops: [{ op: 'project.create', id: pid, title: '环形进度' }] },
+    });
+    const brief = async () => {
+      const r = await a.inject({ method: 'GET', url: '/api/projects', headers: { cookie } });
+      const list = r.json() as { id: string; doneCount: number; filledCount: number }[];
+      return list.find((x) => x.id === pid)!;
+    };
+    // 空行勾选：done=1 但文本为空 → 两个计数都不涨
+    await a.inject({
+      method: 'POST',
+      url: '/api/ops',
+      headers: { cookie, ...CSRF },
+      payload: { ops: [{ op: 'project.item', projectId: pid, grp: 0, idx: 0, done: true }] },
+    });
+    expect(await brief()).toMatchObject({ doneCount: 0, filledCount: 0 });
+    // 写入文本并勾选 → 1/1
+    await a.inject({
+      method: 'POST',
+      url: '/api/ops',
+      headers: { cookie, ...CSRF },
+      payload: { ops: [{ op: 'project.item', projectId: pid, grp: 0, idx: 0, text: '做完这件事' }] },
+    });
+    expect(await brief()).toMatchObject({ doneCount: 1, filledCount: 1 });
+    await a.app.close();
+  });
+});

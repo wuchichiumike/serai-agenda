@@ -14,7 +14,7 @@ export function listProjects(
   const rows = db
     .prepare(
       `SELECT p.id, p.title, p.priority, p.date,
-              COALESCE(SUM(i.done), 0) AS doneCount,
+              COALESCE(SUM(CASE WHEN trim(i.text) <> '' AND i.done = 1 THEN 1 ELSE 0 END), 0) AS doneCount,
               COALESCE(SUM(CASE WHEN trim(i.text) <> '' THEN 1 ELSE 0 END), 0) AS filledCount
        FROM projects p
        LEFT JOIN project_items i ON i.project_id = p.id

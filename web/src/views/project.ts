@@ -200,14 +200,13 @@ function itemRow(
   readonly: boolean,
 ): string {
   const filled = it.text.trim() !== '';
+  // [Project-real-rows] 空行也是实条：可删除（与有内容的行一致）；移动仅对有内容的行有意义
   const acts = readonly
     ? ''
-    : filled
-        ? `<span class="pd-acts">
-            <button class="pd-act-btn" data-act="move-item" data-g="${gi}" data-i="${i}">${t('project.move')}</button>
-            <button class="pd-act-btn" data-act="del-pitem" data-id="${id}" data-g="${gi}" data-i="${i}" aria-label="${t('common.delete')}">✕</button>
-          </span>`
-        : '';
+    : `<span class="pd-acts">
+        ${filled ? `<button class="pd-act-btn" data-act="move-item" data-g="${gi}" data-i="${i}">${t('project.move')}</button>` : ''}
+        <button class="pd-act-btn" data-act="del-pitem" data-id="${id}" data-g="${gi}" data-i="${i}" aria-label="${t('common.delete')}">✕</button>
+      </span>`;
   return `<div class="pd-rowwrap" data-row="${gi}-${i}">
     <div class="bullet ${it.done ? 'done' : ''}" data-g="${gi}" data-i="${i}">
       <button class="pt-dot ${it.done ? 'on' : ''}" data-act="toggle" data-bind="pitem:${id}:${gi}:${i}:done" data-scope="${scope}" aria-label="${t('common.done')}"></button>

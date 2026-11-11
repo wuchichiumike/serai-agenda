@@ -364,3 +364,23 @@ describe('[Proj-default-open] 未归档分组默认展开', () => {
     expect(html).toContain('data-g="archived" data-def="0"');
   });
 });
+
+describe('[Project-real-rows] 空条目行也是实条', () => {
+  it('空行渲染 ✕ 删除按钮（可删），但不渲染「移动」（仅对有内容的行有意义）', async () => {
+    const html = await render({ view: 'project' });
+    // 组内既有已写行也有空行；按行切片检查
+    const rows = html.split('data-row="').slice(1);
+    const empty = rows.filter((r) => /placeholder="写一笔…"|placeholder="写一笔\.\.\.|value=""/.test(r.split('</div>')[0]));
+    expect(rows.length).toBeGreaterThan(0);
+    // 任意一行都必须带 del-pitem
+    for (const r of rows) expect(r).toContain('data-act="del-pitem"');
+    // 空行不带 move-item
+    for (const r of rows) {
+      const head = r.split('</div>')[0];
+      const hasText = /value="[^"]+"/.test(head);
+      if (!hasText) expect(head).not.toContain('data-act="move-item"');
+      else expect(head).toContain('data-act="move-item"');
+    }
+    void empty;
+  });
+});
