@@ -385,3 +385,21 @@ describe('[Project-real-rows] 空条目行也是实条', () => {
     void empty;
   });
 });
+
+describe('[Proj-detail-persist] 详情组折叠刷新后仍保持', () => {
+  it('收起第 2 组后写 localStorage，重渲染仍收起；手动展开后恢复', async () => {
+    mem.set('sa.projDetailGroups', '{}');
+    const { toggleDetailGroup, isDetailGroupOpen } = await import('../src/ui/projstate.js');
+    expect(isDetailGroupOpen('p1', 1)).toBe(true);
+    toggleDetailGroup('p1', 1);
+    expect(isDetailGroupOpen('p1', 1)).toBe(false);
+    expect(localStorage.getItem('sa.projDetailGroups')).toContain('"p1:1":false');
+    // 模拟刷新：localStorage 仍在 → 仍收起
+    expect(isDetailGroupOpen('p1', 1)).toBe(false);
+    // 再次点击 → 展开
+    toggleDetailGroup('p1', 1);
+    expect(isDetailGroupOpen('p1', 1)).toBe(true);
+    // 其他项目/组不受影响
+    expect(isDetailGroupOpen('p1', 2)).toBe(true);
+  });
+});

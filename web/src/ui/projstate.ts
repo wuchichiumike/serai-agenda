@@ -72,17 +72,43 @@ export function toggleGroup(key: string, defaultOpen: boolean): void {
   }
 }
 
+const LS_DETAIL = 'sa.projDetailGroups';
+
+function readDetail(): Record<string, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_DETAIL) ?? '{}') as unknown;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const out: Record<string, boolean> = {};
+      for (const [k, b] of Object.entries(v as Record<string, unknown>))
+        if (typeof b === 'boolean') out[k] = b;
+      return out;
+    }
+  } catch {
+    /* 隐私模式 / 脏数据 → 用默认（展开） */
+  }
+  return {};
+}
+
 /**
- * 详情各分组清单：默认全部展开（[Proj-default-open] 组 1/2/3 都展开，空组也展开），
- * 用户显式折叠后以显式状态为准（会话内，key = `${id}:${g}`）。
+ * 详情各分组清单：默认全部展开（[Proj-default-open] 组 1/2/3 都展开，空组也展开）。
+ * [Proj-detail-persist] 用户显式折叠后写 localStorage 'sa.projDetailGroups'，
+ * 刷新/重开仍保持收起，直到用户再次手动展开为止。
  */
 export function isDetailGroupOpen(id: string, g: number): boolean {
-  return projUi.detailOpen.get(`${id}:${g}`) ?? true;
+  return readDetail()[`${id}:${g}`] ?? true;
 }
 
 export function toggleDetailGroup(id: string, g: number): void {
   const k = `${id}:${g}`;
-  projUi.detailOpen.set(k, !(projUi.detailOpen.get(k) ?? true));
+  const cur = isDetailGroupOpen(id, g);
+  const m = readDetail();
+  m[k] = !cur;
+  try {
+    localStorage.setItem(LS_DETAIL, JSON.stringify(m));
+  } catch {
+    /* 存不下不阻断交互 */
+  }
+  projUi.detailOpen.set(k, !cur);
 }
 
 /** 「全部完成，要写小结吗？」每项目最多提示一次（localStorage 记） */

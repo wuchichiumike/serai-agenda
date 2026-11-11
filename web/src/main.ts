@@ -81,7 +81,7 @@ const MOBILE_VIEWS: Record<
 
 function shellHtml(): string {
   return `
-<div class="app chat-open" id="app">
+<div class="app" id="app">
   <aside class="nav">
     <div class="brand">
       <img class="brand-mark brand-logo" src="logo-mark-v5.svg" alt="SerAI" width="40" height="40">

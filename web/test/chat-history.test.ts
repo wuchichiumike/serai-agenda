@@ -321,3 +321,16 @@ describe('「＋ 新对话」按钮（[Chat-new]）', () => {
     expect(btn.disabled).toBe(false); // 中止后按钮恢复可点
   });
 });
+
+describe('[Chat-default-closed] 日程助手默认关闭', () => {
+  it('初始 open=false，点击 toggle 才展开；外壳模板不再预置 chat-open', async () => {
+    const chat = await import('../src/panels/chat.js');
+    document.body.innerHTML = '<div class="app" id="app"></div>';
+    const app = document.getElementById('app')!;
+    expect(app.classList.contains('chat-open')).toBe(false);
+    chat.setOpen(true);
+    expect(app.classList.contains('chat-open')).toBe(true);
+    chat.setOpen(false);
+    expect(app.classList.contains('chat-open')).toBe(false);
+  });
+});

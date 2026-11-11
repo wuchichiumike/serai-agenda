@@ -428,7 +428,8 @@ async function startNewChat(btn: HTMLButtonElement): Promise<void> {
 
 /* —— 开合 —— */
 
-let open = true;
+// [Chat-default-closed] 日程助手默认关闭：只有用户点 ✦ 按钮（或移动端 FAB）才展开
+let open = false;
 let lastChatName = '';
 
 /** chat 头部标题：persona 命名后显示名字，未命名保持「日程助手」。
