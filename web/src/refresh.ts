@@ -13,6 +13,9 @@
  * main.ts）使 invalidate 期间落地的高架旧响应作废。
  * [MonthUx-fixR10] draft 清除绑定字段修订确认（confirmDrafts，main.ts 订阅
  * sync 'saved' 回执）——落库成功的编辑不再以陈旧 draft 永久遮蔽后续远端更新。
+ * [MonthUx-fixR14] 确认代号 confirmGen 与编辑修订号解耦：每次确认回执恰 +1，
+ * store.load 读取戳记 confirmGen、落地严格比较——先键入后发请求的反向竞态
+ * （R13 水位同值漏判）不再发生。
  */
 
 import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
@@ -96,38 +99,36 @@ export interface FocusInfo {
 const drafts = new Map<string, { value: string; rev: number }>();
 let revSeq = 0;
 /**
- * [MonthUx-fixR13] 最近确认写入水位：confirmDrafts（sync 'saved' 回执）时推进到
- * 当时的编辑修订号。store.load 在请求起点打读取修订，落地时若水位已越过它，
- * 说明快照必然早于该次已确认写入——响应作废并重取（有界），迟到旧 GET 不得
- * 盖回已确认新值（UI 与缓存都不行）。
+ * [MonthUx-fixR14] 成功确认代号：与编辑修订号（revSeq）解耦的独立计数器，
+ * 每次「flush 确认落库」（confirmDrafts 回执）恰 +1。store.load 在请求起点
+ * 记录读取时的 confirmGen，落地时比较——当前值严格大于读取戳 ⇒ 期间发生过
+ * 确认写入，快照必旧 ⇒ 作废 + 有界重取（R13）。严格 > 保证「读取后无确认
+ * 写入」的正常响应同值不误伤；R14 反向竞态（先键入后发请求：编辑 rev 与
+ * 确认水位同值）因两计数解耦不再漏判。
  */
-let writeConfirmedRev = 0;
+let confirmGen = 0;
 
 export function noteInput(bind: string, value: string): void {
   drafts.set(bind, { value, rev: ++revSeq });
 }
 
-/** 当前编辑修订号（读请求起点打戳用） */
-export function currentWriteRev(): number {
-  return revSeq;
-}
-
-/** 自读取修订 readRev 起，是否发生过已确认写入 */
-export function hasConfirmedWriteSince(readRev: number): boolean {
-  return writeConfirmedRev > readRev;
+/** 当前成功确认代号（读请求起点打戳用） */
+export function currentConfirmGen(): number {
+  return confirmGen;
 }
 
 /**
  * 修订确认回执（main.ts 在 sync 状态 'saved' 时调用）。只清除「本次确认时刻
  * 之前」记录的修订（rev ≤ 水位）；单线程下二者等价，水位写法显式承载语义：
  * 确认时若已有更新修订（键入发生在回执之后），那属于下一批未确认写入，不清。
+ * 同时推进确认代号（恰 +1）供 store 过期读判定。
  */
 export function confirmDrafts(): void {
   const watermark = revSeq;
   for (const [bind, d] of [...drafts]) {
     if (d.rev <= watermark) drafts.delete(bind);
   }
-  writeConfirmedRev = watermark; // [MonthUx-fixR13] 推进确认写入水位
+  confirmGen += 1; // [MonthUx-fixR14]
 }
 
 export function hasDraft(bind: string): boolean {

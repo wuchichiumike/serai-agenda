@@ -15,7 +15,7 @@ import type {
 } from '@serai-agenda/shared/views';
 import { CALENDAR_YEARS } from '@serai-agenda/shared/limits';
 import * as api from './api.js';
-import { currentWriteRev, hasConfirmedWriteSince } from './refresh.js';
+import { currentConfirmGen } from './refresh.js';
 import * as sync from './sync.js';
 
 const cache = new Map<string, unknown>();
@@ -50,22 +50,49 @@ export function nowHour(): number {
 
 /** [MonthUx-fixR13] 过期读作废后的有界重取次数（防连续确认写入下的无限循环） */
 const STALE_REFETCH_MAX = 2;
+/** [MonthUx-fixR14] 安全过期终态的延后重验间隔（单次，重入由集合守卫） */
+const REVALIDATE_MS = 3000;
+/** 最近一次成功提交的 scope 值（invalidate 后保留，供过期终态兜底显示——本地已确认值） */
+const lastGood = new Map<string, unknown>();
+/** 已安排延后重验的 scope（单次守卫） */
+const revalidating = new Set<string>();
+
+function scheduleRevalidate<T>(scope: string, fetcher: () => Promise<T>): void {
+  if (revalidating.has(scope)) return;
+  revalidating.add(scope);
+  setTimeout(() => {
+    revalidating.delete(scope);
+    void load(scope, fetcher).catch(() => {
+      /* 重验失败静默：下次读取/invalidate 自然再取 */
+    });
+  }, REVALIDATE_MS);
+}
 
 function load<T>(scope: string, fetcher: () => Promise<T>, attempt = 0): Promise<T> {
   const hit = cache.get(scope);
   if (hit !== undefined) return Promise.resolve(hit as T);
   const fly = inflight.get(scope);
   if (fly) return fly as Promise<T>;
-  // [MonthUx-fixR13] 请求起点携带读取修订：落地时若「最近确认写入」水位已越过
-  // 它，快照必然早于该次已确认写入——作废响应（不入缓存），有界重取该 scope。
-  const readRev = currentWriteRev();
+  // [MonthUx-fixR14] 请求起点记录当时的成功确认代号（与编辑修订号解耦）；
+  // 落地时当前代号严格大于读取戳 ⇒ 期间发生过确认写入，快照必旧 ⇒ 作废重取；
+  // 同值不误伤「读取后无确认写入」的正常响应。
+  const readGen = currentConfirmGen();
   const p = fetcher().then(
     (v) => {
       inflight.delete(scope);
-      if (hasConfirmedWriteSince(readRev) && attempt < STALE_REFETCH_MAX) {
-        return load(scope, fetcher, attempt + 1);
+      if (currentConfirmGen() > readGen) {
+        if (attempt < STALE_REFETCH_MAX) {
+          return load(scope, fetcher, attempt + 1);
+        }
+        // [MonthUx-fixR14] 安全过期终态：封顶后仍判旧 → 不写缓存（迟到旧响应
+        // 一律进不来）、解析为本地已确认值（无则退显本次响应，DOM 层由 draft
+        // 保护）、安排单次延后重验；后续再到的旧响应同样只走此终态。
+        scheduleRevalidate(scope, fetcher);
+        const good = lastGood.get(scope);
+        return (good === undefined ? v : good) as T;
       }
       cache.set(scope, v);
+      lastGood.set(scope, v);
       return v;
     },
     (e: unknown) => {

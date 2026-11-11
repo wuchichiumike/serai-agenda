@@ -3,7 +3,10 @@
  * - 已确认写入（confirmDrafts 回执，模拟 sync 'saved'）之后才落地的更早
  *   起点慢 GET → 响应作废不入缓存 + 有界重取，await 方拿到最新值；
  * - 正常路径（读取期间无确认写入）零额外重取；
- * - 有界：持续确认写入场景最多 STALE_REFETCH_MAX(2) 次重取即收敛（不死循环）；
+ * - [MonthUx-fixR14] 有界 + 安全过期终态：封顶后不写缓存、解析为本地已确认值
+ *   （lastGood）、安排单次延后重验；连续判旧的迟到响应零污染；
+ * - [MonthUx-fixR14] confirmGen 与编辑修订解耦（每次确认回执恰 +1，严格 > 判定，
+ *   先键入后发请求的反向竞态不再同值漏判）；
  * - 防 R10 回归：确认回执照常清除 draft（非永久保留实现）。
  * 真实 store/refresh 模块；mock api。
  */
@@ -86,16 +89,78 @@ describe('store 读取修订水印（R13）', () => {
     expect(get).toHaveBeenCalledTimes(3);
   });
 
-  it('有界重取：持续确认写入下最多 2 次重取即收敛（不死循环）', async () => {
+  it('有界收敛 + 安全过期终态（R14）：封顶不写缓存、保留本地已确认值、延后单次重验', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, refresh } = await fresh();
+      get.mockImplementation(async () => {
+        refresh.noteInput('slot:2026-11-09:9', 'spin');
+        refresh.confirmDrafts(); // 每次落地前都有新确认写入 → 每次读取都判旧
+        return dayAt('spin');
+      });
+      const v = await store.day('2026-11-10');
+      expect(v.slots['9']).toBe('spin');
+      expect(get).toHaveBeenCalledTimes(3); // 1 + STALE_REFETCH_MAX(2) 后走终态，必收敛
+      // 终态安全：判旧响应一律不写缓存
+      expect(store.peek<Day>('day:2026-11-10')).toBeUndefined();
+      // 延后重验：单次定时；重验时不再有确认写入 → 正常入缓存
+      get.mockImplementation(async () => dayAt('settled'));
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(get).toHaveBeenCalledTimes(4); // 恰一次重验（不循环）
+      expect(store.peek<Day>('day:2026-11-10')!.slots['9']).toBe('settled');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('终态兜底 = 本地已确认值；第三次迟到旧响应不得污染缓存（R14）', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, refresh } = await fresh();
+      get.mockResolvedValueOnce(dayAt('confirmed-v1'));
+      await store.day('2026-11-11'); // 提交 v1（lastGood=confirmed-v1）
+      store.invalidate(['day:2026-11-11']);
+      // 三次读取全部判旧（每次落地前推进确认代号）
+      get.mockImplementation(async () => {
+        refresh.noteInput('slot:2026-11-11:9', 'x');
+        refresh.confirmDrafts();
+        return dayAt('late-old-2');
+      });
+      const v = await store.day('2026-11-11');
+      expect(v.slots['9']).toBe('confirmed-v1'); // 保留本地已确认值，不回迟到快照
+      expect(store.peek<Day>('day:2026-11-11')).toBeUndefined(); // 缓存零污染
+      // 再迟到的第三条旧响应（新一轮读取）同样不污染
+      get.mockImplementation(async () => {
+        refresh.noteInput('slot:2026-11-11:9', 'y');
+        refresh.confirmDrafts();
+        return dayAt('late-old-3');
+      });
+      const v2 = await store.day('2026-11-11');
+      expect(v2.slots['9']).toBe('confirmed-v1');
+      expect(store.peek<Day>('day:2026-11-11')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('confirmGen 与编辑修订解耦：每次 flush 确认回执恰 +1；无确认写入时读取同值不误伤', async () => {
     const { store, refresh } = await fresh();
-    get.mockImplementation(async () => {
-      refresh.noteInput('slot:2026-11-09:9', 'spin');
-      refresh.confirmDrafts(); // 每次落地前水位都推进 → 每次读取都过期
-      return dayAt('spin');
-    });
-    const v = await store.day('2026-11-10');
-    expect(v.slots['9']).toBe('spin');
-    expect(get).toHaveBeenCalledTimes(3); // 1 + STALE_REFETCH_MAX(2)，封顶接受
+    expect(refresh.currentConfirmGen()).toBe(0);
+    refresh.noteInput('slot:2026-11-09:9', 'a'); // 仅编辑不确认 → 代号不动
+    expect(refresh.currentConfirmGen()).toBe(0);
+    refresh.confirmDrafts();
+    expect(refresh.currentConfirmGen()).toBe(1);
+    refresh.confirmDrafts();
+    expect(refresh.currentConfirmGen()).toBe(2);
+    // R14 关键判定：编辑 rev=2 后发起的读取，确认回执（confirmGen 2→3）后落地 →
+    // 严格 > 成立（旧实现 rev 同值漏判）
+    get.mockResolvedValueOnce(dayAt('r14'));
+    const p = store.day('2026-11-12'); // readGen=2
+    refresh.noteInput('slot:2026-11-12:9', 'z');
+    refresh.confirmDrafts(); // confirmGen=3
+    get.mockResolvedValueOnce(dayAt('r14-fresh'));
+    const v = await p;
+    expect(v.slots['9']).toBe('r14-fresh'); // 作废重取，旧实现此处会接受 r14
   });
 
   it('防 R10 回归：确认回执清除 draft（非永久保留实现）', async () => {

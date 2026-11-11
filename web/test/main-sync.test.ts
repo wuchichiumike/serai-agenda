@@ -375,4 +375,42 @@ describe('main 集成（真实模块 + mock fetch/EventSource）', () => {
     ); // 缓存未被旧快照污染
     expect(daysGets).toBeLessThanOrEqual(4); // 有界：首屏 + 迟到 + 重取（+ 余量）
   });
+
+  it('R14：先键入后发慢 GET（反向竞态）→ POST 确认后迟到旧 GET 作废重取，UI 与缓存均为新值', async () => {
+    frozenMode = true; // GET 请求发起即冻结快照
+    await boot('#/day/2026-11-09');
+    const el = slotEl();
+    expect(el.value).toBe('old');
+    el.focus();
+    el.value = 'typed-before-get-start';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true })); // 编辑 rev=1（POST 400ms 防抖）
+    el.blur(); // 无焦点：SSE 分支不 flush（reviewer 复现时序）
+
+    emitChange(['day:2026-11-09']); // GET#2 起点：confirmGen=0，快照冻结为 old，挂起
+    await vi.waitFor(() => expect(frozenResolvers.length).toBe(1));
+
+    slot9 = 'typed-before-get-start'; // POST 落库后服务端权威值
+    await vi.waitFor(
+      () => expect(opsBodies.some((b) => b.includes('typed-before-get-start'))).toBe(true), // 500ms 防抖 POST 成功 → saved 回执（confirmGen+1、draft 清）
+      { timeout: 1500, polling: 10 },
+    );
+
+    frozenResolvers.shift()!(); // 释放迟到 GET（old 快照）→ 代号严格大于读取戳 → 作废重取
+    await vi.waitFor(() => expect(frozenResolvers.length).toBe(1)); // 重取 GET#3 已发起
+    frozenResolvers.shift()!(); // 放行（其快照冻结于重取起点 = 新值）
+
+    await vi.waitFor(
+      () => {
+        const e2 = slotEl();
+        expect(e2.value).toBe('typed-before-get-start'); // 缺陷行为：回 old
+        expect(e2.getAttribute('value')).toBe('typed-before-get-start'); // defaultValue 同为最新
+      },
+      { timeout: 1500, polling: 10 },
+    );
+    const store = await import('../src/store.js');
+    expect(store.peek<{ slots: Record<string, string> }>('day:2026-11-09')!.slots['9']).toBe(
+      'typed-before-get-start',
+    ); // 缓存零污染（缺陷实测 gets=2 未重取、cache=old）
+    expect(daysGets).toBeLessThanOrEqual(4); // 有界
+  });
 });
