@@ -83,7 +83,7 @@ function shellHtml(): string {
 <div class="app chat-open" id="app">
   <aside class="nav">
     <div class="brand">
-      <img class="brand-mark brand-logo" src="logo-mark-v3.png" alt="SerAI" width="40" height="40">
+      <img class="brand-mark brand-logo" src="logo-mark-v3.png?v=3" alt="SerAI" width="40" height="40">
       <div>
         <div class="brand-name">SerAI Agenda</div>
         <div class="brand-sub" data-i18n="shell.brandSub">${t('shell.brandSub')}</div>
@@ -162,7 +162,7 @@ function shellHtml(): string {
 <div class="scrim" id="moreScrim"></div>
 <div class="sheet-pop" id="moreSheet">
   <div class="grabber"></div>
-  <div class="more-head"><img class="more-logo" src="logo-mark-v3.png" alt="SerAI" width="32" height="32"><span>SerAI Agenda</span></div>
+  <div class="more-head"><img class="more-logo" src="logo-mark-v3.png?v=3" alt="SerAI" width="32" height="32"><span>SerAI Agenda</span></div>
   <div class="more-list">
     <button data-view="cards"><span class="ico">❒</span><span><b data-i18n="shell.more.cards">${t('shell.more.cards')}</b><small data-i18n="shell.more.cardsSub">${t('shell.more.cardsSub')}</small></span><span class="go">›</span></button>
     <button data-view="review"><span class="ico">✎</span><span><b data-i18n="shell.more.review">${t('shell.more.review')}</b><small data-i18n="shell.more.reviewSub">${t('shell.more.reviewSub')}</small></span><span class="go">›</span></button>
