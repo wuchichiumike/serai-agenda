@@ -56,6 +56,11 @@ export function registerStaticRoutes(app: FastifyInstance, ctx: AppCtx): void {
         reply.setHeader('cache-control', 'no-cache');
       } else if (rel.startsWith('assets/')) {
         reply.setHeader('cache-control', 'max-age=31536000, immutable');
+      } else {
+        // 根级静态文件（logo/favicon/apple-touch-icon/theme-boot.js 等）无 hash：
+        // 不给头时 Cloudflare 边缘按默认 TTL 缓存 4 小时（实测 max-age=14400 HIT），
+        // 换图后用户长时间仍看到旧文件。短 TTL + 允许缓存，兼顾及时性与回源压力。
+        reply.setHeader('cache-control', 'public, max-age=300, must-revalidate');
       }
     },
   });
