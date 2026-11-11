@@ -344,10 +344,10 @@ body.embed .logout-btn { display: none; }
   @keyframes mInR { from { opacity: .3; transform: translateX(-24px); } }
 
   /* 顶部 sticky 面包屑导航栏。
-     [MonthUx-mobile] 移除 backdrop-filter：iOS WebKit 会把它连文字一起光栅化成
-     合成层，sticky 滚动停在分数像素偏移时整层被平移 → 顶栏日期文字发虚。
-     --glass 本身 alpha .92 近不透明，纸面观感与可读性不依赖这层模糊。 */
-  .m-topbar { display: flex; position: sticky; top: 0; z-index: 20; align-items: center; gap: 4px; padding: calc(var(--sat) + 6px) 10px 6px; min-height: calc(var(--top-h) + var(--sat)); background: var(--glass); border-bottom: 1px solid var(--line); }
+     [MonthUx-mobile] 实测 Safari 清晰、主屏 PWA（standalone）发虚 → 根因不在
+     backdrop-filter（已删）而在 iOS standalone 对 sticky 层的分数像素光栅化：
+     translateZ(0) 强制顶栏独立合成层，按设备 DPR 重排文字。 */
+  .m-topbar { display: flex; position: sticky; top: 0; z-index: 20; align-items: center; gap: 4px; padding: calc(var(--sat) + 6px) 10px 6px; min-height: calc(var(--top-h) + var(--sat)); background: var(--glass); border-bottom: 1px solid var(--line); transform: translateZ(0); -webkit-transform: translateZ(0); }
   .m-topbar .nav-btn { width: 40px; height: 40px; border-radius: 12px; font-size: 26px; line-height: 1; color: var(--ink-2); display: grid; place-items: center; flex: none; }
   .m-topbar .nav-btn:active, .m-topbar .today-btn:active { background: var(--press-bg); }
   .m-crumbs { display: block; flex: 1; min-width: 0; text-align: center; position: relative; padding: 2px 0; }
