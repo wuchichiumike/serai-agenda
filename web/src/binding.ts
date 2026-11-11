@@ -156,7 +156,7 @@ export function toOp(
       };
     }
     case 'habit-add': {
-      // [MonthUx 需求⑤] 「+ 添加习惯」按钮：服务端 append idx=max+1
+      // [MonthUx 需求⑤] 「+ 添加习惯」按钮：不带 after → 服务端 append（0..3 最小空闲槽）
       const month = p[1];
       if (!month) return null;
       return { op: { op: 'habit.add', month }, scope: `month:${month}` };
@@ -609,10 +609,17 @@ export function applyLocal(r: BindResult): void {
       removeLocalRow(scope, 'todo', op.id);
       return;
     case 'habit.add':
-      // [MonthUx 需求⑤] 乐观补一张空卡（idx 取当前最大 +1，与服务端 append 一致）
+      // [MonthUx-fixR2fe] 乐观补卡与 planHabitAdd append 对齐：取 0..3 最小空闲槽
+      // （优先填空洞、不动老行），并按服务端读取层 idx 升序插入——旧实现 max+1 在
+      // 空洞场景（满四删 idx1 再增）会造出 idx4 卡，其编辑被 toOp 0..3 校验静默拦截，
+      // 直到 scope 重载才自愈。满 4 槽乐观不补（服务端 400 → toast + 回滚权威重载）。
       store.patchLocal<MonthView>(scope, (m) => {
-        const max = m.habits.reduce((x, h) => Math.max(x, h.idx), -1);
-        m.habits.push({ month: op.month, idx: max + 1, name: '', checked: [] });
+        const used = new Set(m.habits.map((h) => h.idx));
+        let idx = 0;
+        while (used.has(idx)) idx++;
+        if (idx > HABIT_IDX_MAX) return;
+        m.habits.push({ month: op.month, idx, name: '', checked: [] });
+        m.habits.sort((a, b) => a.idx - b.idx);
       });
       return;
     case 'habit.delete':
@@ -1150,7 +1157,8 @@ export function wire(root: HTMLElement): void {
         return;
       }
       case 'habit-add': {
-        // [MonthUx 需求⑤] 追加一张习惯卡片（服务端 append idx=max+1，≤4 张）
+        // [MonthUx 需求⑤] 追加一张习惯卡片（append 落 0..3 最小空闲槽，≤4 张；
+        // [MonthUx-fixR2fe] 乐观 idx 已与服务端 planHabitAdd 对齐）
         const r = toOp(bind, true, { scope: el.dataset.scope });
         if (!r) return;
         sync.enqueue(r.op, { debounceMs: 0, scope: r.scope });
