@@ -16,6 +16,8 @@
  * [MonthUx-fixR14] 确认代号 confirmGen 与编辑修订号解耦：每次确认回执恰 +1，
  * store.load 读取戳记 confirmGen、落地严格比较——先键入后发请求的反向竞态
  * （R13 水位同值漏判）不再发生。
+ * [MonthUx-fixR15] 登记值 confirmedScopeValues（scope → 最近确认写入快照）：
+ * 封顶终态兜底显示随每次确认更新，不攥缓存旧对象引用。
  */
 
 import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
@@ -115,6 +117,27 @@ export function noteInput(bind: string, value: string): void {
 /** 当前成功确认代号（读请求起点打戳用） */
 export function currentConfirmGen(): number {
   return confirmGen;
+}
+
+/**
+ * [MonthUx-fixR15] 登记值：scope → 最近确认写入的解析结果快照。
+ * 由 store 的确认路径同步更新（patchLocal 乐观确认、fresh 响应提交），与缓存
+ * 对象生命周期解耦——invalidate 退休缓存对象不影响登记值，且每次确认都刷新，
+ * 不再出现「lastGood 攥住首块缓存的旧引用、后续确认 2/3 进不去」。
+ * 重取封顶终态解析登记值；快照深拷贝与后续原地变更隔离。
+ */
+const confirmedScopeValues = new Map<string, unknown>();
+
+export function noteConfirmedScope(scope: string, value: unknown): void {
+  try {
+    confirmedScopeValues.set(scope, structuredClone(value));
+  } catch {
+    confirmedScopeValues.set(scope, value); // 不可克隆值：退化为引用登记
+  }
+}
+
+export function confirmedScopeValue<T>(scope: string): T | undefined {
+  return confirmedScopeValues.get(scope) as T | undefined;
 }
 
 /**

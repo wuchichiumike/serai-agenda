@@ -15,7 +15,7 @@ import type {
 } from '@serai-agenda/shared/views';
 import { CALENDAR_YEARS } from '@serai-agenda/shared/limits';
 import * as api from './api.js';
-import { currentConfirmGen } from './refresh.js';
+import { confirmedScopeValue, currentConfirmGen, noteConfirmedScope } from './refresh.js';
 import * as sync from './sync.js';
 
 const cache = new Map<string, unknown>();
@@ -52,23 +52,25 @@ export function nowHour(): number {
 const STALE_REFETCH_MAX = 2;
 /** [MonthUx-fixR14] 安全过期终态的延后重验间隔（单次，重入由集合守卫） */
 const REVALIDATE_MS = 3000;
-/** 最近一次成功提交的 scope 值（invalidate 后保留，供过期终态兜底显示——本地已确认值） */
-const lastGood = new Map<string, unknown>();
 /** 已安排延后重验的 scope（单次守卫） */
 const revalidating = new Set<string>();
 
-function scheduleRevalidate<T>(scope: string, fetcher: () => Promise<T>): void {
-  if (revalidating.has(scope)) return;
-  revalidating.add(scope);
-  setTimeout(() => {
-    revalidating.delete(scope);
-    void load(scope, fetcher).catch(() => {
-      /* 重验失败静默：下次读取/invalidate 自然再取 */
-    });
-  }, REVALIDATE_MS);
+/**
+ * [MonthUx-fixR15] 重验成功 → 与 SSE change 相同的通知路径（invalidateCb →
+ * main 的 makeInvalidateHandler → affectsRoute 命中即重渲染），UI 自愈。
+ * 不删缓存（值已提交，渲染走缓存命中，不发新请求 → 不再进作废链，防环）；
+ * 无回调（未挂外壳/测试）时静默。
+ */
+function notifyRevalidated(scope: string): void {
+  invalidateCb?.([scope]);
 }
 
-function load<T>(scope: string, fetcher: () => Promise<T>, attempt = 0): Promise<T> {
+function load<T>(
+  scope: string,
+  fetcher: () => Promise<T>,
+  attempt = 0,
+  notify = false,
+): Promise<T> {
   const hit = cache.get(scope);
   if (hit !== undefined) return Promise.resolve(hit as T);
   const fly = inflight.get(scope);
@@ -82,17 +84,19 @@ function load<T>(scope: string, fetcher: () => Promise<T>, attempt = 0): Promise
       inflight.delete(scope);
       if (currentConfirmGen() > readGen) {
         if (attempt < STALE_REFETCH_MAX) {
-          return load(scope, fetcher, attempt + 1);
+          return load(scope, fetcher, attempt + 1, notify);
         }
-        // [MonthUx-fixR14] 安全过期终态：封顶后仍判旧 → 不写缓存（迟到旧响应
-        // 一律进不来）、解析为本地已确认值（无则退显本次响应，DOM 层由 draft
-        // 保护）、安排单次延后重验；后续再到的旧响应同样只走此终态。
+        // [MonthUx-fixR15] 安全过期终态：不写缓存（迟到旧响应一律进不来）、
+        // 解析「登记值」——scope 键的最近确认写入快照（随 patchLocal/提交
+        // 更新，缓存对象退休不影响，不再攥旧引用；无登记退显本次响应，
+        // DOM 层由 draft 保护）、安排单次延后重验；后续再到的旧响应同样走此终态。
         scheduleRevalidate(scope, fetcher);
-        const good = lastGood.get(scope);
-        return (good === undefined ? v : good) as T;
+        const good = confirmedScopeValue<T>(scope);
+        return good === undefined ? v : good;
       }
       cache.set(scope, v);
-      lastGood.set(scope, v);
+      noteConfirmedScope(scope, v); // 提交即登记（含重验成功）
+      if (notify) notifyRevalidated(scope);
       return v;
     },
     (e: unknown) => {
@@ -102,6 +106,18 @@ function load<T>(scope: string, fetcher: () => Promise<T>, attempt = 0): Promise
   );
   inflight.set(scope, p);
   return p;
+}
+
+function scheduleRevalidate<T>(scope: string, fetcher: () => Promise<T>): void {
+  if (revalidating.has(scope)) return;
+  revalidating.add(scope);
+  setTimeout(() => {
+    revalidating.delete(scope);
+    // notify：重验成功提交后走 invalidate→重渲染路径（与 SSE change 同）自愈 UI
+    void load(scope, fetcher, 0, true).catch(() => {
+      /* 重验失败静默：下次读取/invalidate 自然再取 */
+    });
+  }, REVALIDATE_MS);
 }
 
 export function day(date: string): Promise<DayView> {
@@ -156,7 +172,12 @@ export function peek<T>(scope: string): T | undefined {
 /** 乐观更新：缓存里有该 scope 时原地修改 */
 export function patchLocal<T>(scope: string, mutate: (v: T) => void): void {
   const hit = cache.get(scope);
-  if (hit !== undefined) mutate(hit as T);
+  if (hit !== undefined) {
+    mutate(hit as T);
+    // [MonthUx-fixR15] 确认路径登记：本地已确认值随每次乐观写入刷新为快照，
+    // 之后缓存对象被 invalidate 退休也不影响登记值（封顶终态解析用）。
+    noteConfirmedScope(scope, hit);
+  }
 }
 
 /** 删除缓存；当前视图受影响时由 main 注册的回调触发重新渲染 */

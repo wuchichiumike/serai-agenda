@@ -143,6 +143,23 @@ describe('store 读取修订水印（R13）', () => {
     }
   });
 
+  it('R15：patchLocal 确认路径刷新登记值（快照与缓存对象退休解耦，不攥旧引用）', async () => {
+    const { store, refresh } = await fresh();
+    get.mockResolvedValueOnce(dayAt('v1'));
+    await store.day('2026-11-13'); // 提交 v1 → 登记 v1
+    store.patchLocal<Day>('day:2026-11-13', (d) => {
+      d.slots['9'] = 'v2-confirmed';
+    }); // 乐观确认 v2 → 登记快照 v2（深拷贝，独立于缓存对象）
+    store.invalidate(['day:2026-11-13']); // 缓存对象退休
+    get.mockImplementation(async () => {
+      refresh.noteInput('slot:2026-11-13:9', 'x');
+      refresh.confirmDrafts();
+      return dayAt('late-stale');
+    });
+    const v = await store.day('2026-11-13'); // 三次判旧 → 终态
+    expect(v.slots['9']).toBe('v2-confirmed'); // 解析登记值（最近确认写入）
+  });
+
   it('confirmGen 与编辑修订解耦：每次 flush 确认回执恰 +1；无确认写入时读取同值不误伤', async () => {
     const { store, refresh } = await fresh();
     expect(refresh.currentConfirmGen()).toBe(0);
