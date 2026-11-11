@@ -58,6 +58,12 @@ export function nowHour(): number {
 const STALE_REFETCH_MAX = 2;
 /** [MonthUx-fixR14] 安全过期终态的延后重验间隔（单次，重入由集合守卫） */
 const REVALIDATE_MS = 3000;
+/** [MonthUx-fixR17] 无登记封顶的快频重验间隔（首屏宁等重验，窗口越短越好） */
+const REVALIDATE_FAST_MS = 300;
+/** [MonthUx-fixR17] 连续封顶轮次上限（有界防环；到顶末位兜底显示，避免永久无数据） */
+const STALE_TERMINAL_ROUNDS_MAX = 3;
+/** scope → 连续无登记封顶轮次（提交即清零） */
+const staleTerminalRounds = new Map<string, number>();
 /** 已安排延后重验的 scope（单次守卫） */
 const revalidating = new Set<string>();
 
@@ -95,9 +101,7 @@ function load<T>(
         // [MonthUx-fixR15] 安全过期终态：不写缓存（迟到旧响应一律进不来）、
         // 解析「登记值」——scope 键的最近确认快照 + [MonthUx-fixR16] 台账重放
         // （回执确认的字段值重放到快照，封顶解析 = 最新确认，非乐观旧值；
-        // 焦点丢失场景 restoreFocus 不运行，终态解析必须独立生效），无登记
-        // 退显本次响应（DOM 层由 draft 保护）、安排单次延后重验自愈 UI。
-        scheduleRevalidate(scope, fetcher);
+        // 焦点丢失场景 restoreFocus 不运行，终态解析必须独立生效）。
         const base = confirmedScopeValue<T>(scope);
         if (base !== undefined) {
           const view = structuredClone(base) as Record<string, unknown>;
@@ -108,12 +112,28 @@ function load<T>(
               /* 字段形状不符（结构变更期）：跳过重放，重验落地对账 */
             }
           }
+          staleTerminalRounds.delete(scope);
+          scheduleRevalidate(scope, fetcher, REVALIDATE_MS); // 快照路径：常规 3s 重验
           return view as T;
         }
-        return v;
+        // [MonthUx-fixR17] 无登记封顶（scope 从未成功落地）：已判旧快照绝不
+        // resolve 进渲染链（「宁等重验」契约）——解析 null（视图读取即崩，由
+        // renderRoute 既有 catch 落到提示 sheet，非白屏、非旧数据），并安排
+        // 快频重验（300ms，成功走 R15 通知链自愈）。有界防环：连续 3 轮封顶
+        // 仍无登记 → 末位兜底 resolve 本次响应（契约允许「从未落地过」边界
+        // 显示已判旧值 + 继续自然重取，避免永久无数据），不再排重验。
+        const rounds = (staleTerminalRounds.get(scope) ?? 0) + 1;
+        staleTerminalRounds.set(scope, rounds);
+        if (rounds >= STALE_TERMINAL_ROUNDS_MAX) {
+          staleTerminalRounds.delete(scope);
+          return v;
+        }
+        scheduleRevalidate(scope, fetcher, REVALIDATE_FAST_MS);
+        return null as unknown as T;
       }
       cache.set(scope, v);
       noteConfirmedScope(scope, v); // 提交即登记（含重验成功）
+      staleTerminalRounds.delete(scope); // 落地成功 → 轮次清零
       // [MonthUx-fixR16] fresh 提交 = 服务端真相落地（含全部此前确认写入）→
       // 剪枝该 scope 台账，台账绝不遮蔽后续远端更新（防 R10 类回归）。
       pruneConfirmedLedger(scope);
@@ -129,7 +149,7 @@ function load<T>(
   return p;
 }
 
-function scheduleRevalidate<T>(scope: string, fetcher: () => Promise<T>): void {
+function scheduleRevalidate<T>(scope: string, fetcher: () => Promise<T>, delay: number): void {
   if (revalidating.has(scope)) return;
   revalidating.add(scope);
   setTimeout(() => {
@@ -138,7 +158,7 @@ function scheduleRevalidate<T>(scope: string, fetcher: () => Promise<T>): void {
     void load(scope, fetcher, 0, true).catch(() => {
       /* 重验失败静默：下次读取/invalidate 自然再取 */
     });
-  }, REVALIDATE_MS);
+  }, delay);
 }
 
 export function day(date: string): Promise<DayView> {

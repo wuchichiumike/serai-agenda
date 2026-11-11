@@ -107,13 +107,13 @@ describe('store 读取修订水印（R13）', () => {
         return dayAt('spin');
       });
       const v = await store.day('2026-11-10');
-      expect(v.slots['9']).toBe('spin');
+      expect(v).toBeNull(); // [MonthUx-fixR17] 无登记封顶：已判旧响应不进渲染链
       expect(get).toHaveBeenCalledTimes(3); // 1 + STALE_REFETCH_MAX(2) 后走终态，必收敛
       // 终态安全：判旧响应一律不写缓存
       expect(store.peek<Day>('day:2026-11-10')).toBeUndefined();
-      // 延后重验：单次定时；重验时不再有确认写入 → 正常入缓存
+      // 快频重验（300ms）：重验时不再有确认写入 → 正常入缓存 + 通知路径
       get.mockImplementation(async () => dayAt('settled'));
-      await vi.advanceTimersByTimeAsync(3100);
+      await vi.advanceTimersByTimeAsync(400);
       expect(get).toHaveBeenCalledTimes(4); // 恰一次重验（不循环）
       expect(store.peek<Day>('day:2026-11-10')!.slots['9']).toBe('settled');
     } finally {
@@ -193,6 +193,41 @@ describe('store 读取修订水印（R13）', () => {
     get.mockResolvedValue(dayAt('remote-new'));
     await store.day('2026-11-09'); // fresh 提交（服务端真相含 mine 之后的远端值）
     expect(refresh.latestConfirmed('slot:2026-11-09:9', 'x')).toBeUndefined(); // 剪枝
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R17（qa 收编·读层）：无登记首 scope 连续 3 判旧封顶 → resolve 非已判旧快照（宁等重验）', async () => {
+    const { store, refresh } = await fresh();
+    get.mockImplementation(async () => {
+      refresh.confirmDrafts(); // 非登记类确认（无台账/无快照）
+      return dayAt('KNOWN-STALE');
+    });
+    const v = await store.day('2033-01-01');
+    expect(v).toBeNull(); // 渲染链不得收到已判旧快照
+    expect(v?.slots?.['9']).not.toBe('KNOWN-STALE');
+    expect(store.peek('day:2033-01-01')).toBeUndefined(); // 缓存零污染
+    expect(get).toHaveBeenCalledTimes(3); // 1 + 2 重取封顶，有界
+  });
+
+  it('R17 有界：连续封顶 3 轮后末位兜底 resolve 本次响应（避免永久无数据/白屏），提交清零轮次', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, refresh } = await fresh();
+      get.mockImplementation(async () => {
+        refresh.confirmDrafts(); // 每次落地前都推进确认代号 → 永远判旧
+        return dayAt('KNOWN-STALE');
+      });
+      expect(await store.day('2033-01-02')).toBeNull(); // 第 1 轮封顶
+      await vi.advanceTimersByTimeAsync(400); // 快频重验 → 第 2 轮封顶（void 链）
+      await vi.advanceTimersByTimeAsync(400); // → 第 3 轮 → 末位兜底接受显示，不再排重验
+      expect(get.mock.calls.length).toBeLessThanOrEqual(12); // 3 轮 × 3 读，有界防环
+      // 确认风暴平息后：正常读取提交、轮次已清零
+      store.invalidate(['day:2033-01-02']);
+      get.mockImplementation(async () => dayAt('settled'));
+      const v = await store.day('2033-01-02');
+      expect(v.slots['9']).toBe('settled');
     } finally {
       vi.useRealTimers();
     }
