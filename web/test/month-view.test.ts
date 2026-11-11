@@ -37,7 +37,8 @@ vi.mock('../src/router.js', () => ({
 }));
 
 import { setLang, t } from '../src/i18n/index.js';
-import { wire, setRerender } from '../src/binding.js';
+import { wire, setRerender, applyLocal, toOp } from '../src/binding.js';
+import * as store from '../src/store.js';
 import { render as renderDesktop, renderMobile } from '../src/views/month.js';
 
 const ID1 = '3f2504e0-4f89-41d3-9a0c-42495f2b8a77';
@@ -170,5 +171,45 @@ describe('⑤ toOp 槽位放宽 + 新 kind', () => {
       month: '2026-11',
       idx: 1,
     });
+  });
+});
+
+describe('[D-2] habit.add 乐观槽位=最小空闲槽（与服务端 planHabitAdd 对齐）', () => {
+  // 让 mock 的 patchLocal 真正把 mutator 作用到 monthView 上，验证乐观态
+  beforeEach(() => {
+    vi.mocked(store.patchLocal).mockImplementation((_scope: string, fn: unknown) => {
+      (fn as (m: MonthView) => void)(monthView);
+    });
+  });
+
+  const add = () =>
+    applyLocal({ op: { op: 'habit.add', month: '2026-11' }, scope: 'month:2026-11' });
+
+  it('有空洞 [0,2,3] 时新增落 idx1 且按 idx 升序', () => {
+    monthView = mkMonth([0, 2, 3].map((idx) => ({ month: '2026-11', idx, name: 'h' + idx, checked: [] })));
+    add();
+    expect(monthView.habits.map((h) => h.idx)).toEqual([0, 1, 2, 3]);
+    expect(monthView.habits[1]).toMatchObject({ idx: 1, name: '', checked: [] });
+  });
+
+  it('无空洞 [0,1] 时新增落 idx2（行为不变）', () => {
+    monthView = mkMonth([0, 1].map((idx) => ({ month: '2026-11', idx, name: 'h' + idx, checked: [] })));
+    add();
+    expect(monthView.habits.map((h) => h.idx)).toEqual([0, 1, 2]);
+  });
+
+  it('满 4 张乐观不补（服务端 400 由权威重载兜底）', () => {
+    monthView = mkMonth([0, 1, 2, 3].map((idx) => ({ month: '2026-11', idx, name: 'h' + idx, checked: [] })));
+    add();
+    expect(monthView.habits.length).toBe(4);
+  });
+
+  it('空洞新增的 idx1 新卡可命名（toOp 生成合法 Op，不再被 isHabitIdx 拒绝）', () => {
+    monthView = mkMonth([0, 2, 3].map((idx) => ({ month: '2026-11', idx, name: 'h' + idx, checked: [] })));
+    add();
+    const card = monthView.habits.find((h) => h.idx === 1);
+    expect(card).toBeTruthy();
+    const r = toOp('habit:2026-11:1:name', '晨跑');
+    expect(r?.op).toEqual({ op: 'habit.patch', month: '2026-11', idx: 1, name: '晨跑' });
   });
 });

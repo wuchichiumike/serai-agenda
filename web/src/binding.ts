@@ -156,7 +156,7 @@ export function toOp(
       };
     }
     case 'habit-add': {
-      // [MonthUx 需求⑤] 「+ 添加习惯」按钮：服务端 append idx=max+1
+      // [MonthUx 需求⑤] 服务端 append 取 0..HABIT_IDX_MAX 最小空闲槽（planHabitAdd append 分支）
       const month = p[1];
       if (!month) return null;
       return { op: { op: 'habit.add', month }, scope: `month:${month}` };
@@ -609,10 +609,14 @@ export function applyLocal(r: BindResult): void {
       removeLocalRow(scope, 'todo', op.id);
       return;
     case 'habit.add':
-      // [MonthUx 需求⑤] 乐观补一张空卡（idx 取当前最大 +1，与服务端 append 一致）
+      // [MonthUx 需求⑤] 乐观补一张空卡（idx 取 0..HABIT_IDX_MAX 最小空闲槽，与服务端 planHabitAdd append 分支一致）
       store.patchLocal<MonthView>(scope, (m) => {
-        const max = m.habits.reduce((x, h) => Math.max(x, h.idx), -1);
-        m.habits.push({ month: op.month, idx: max + 1, name: '', checked: [] });
+        const used = new Set(m.habits.map((h) => h.idx));
+        let idx = 0;
+        while (idx <= HABIT_IDX_MAX && used.has(idx)) idx += 1;
+        if (idx > HABIT_IDX_MAX) return;
+        m.habits.push({ month: op.month, idx, name: '', checked: [] });
+        m.habits.sort((a, b) => a.idx - b.idx);
       });
       return;
     case 'habit.delete':
