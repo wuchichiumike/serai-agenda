@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * [MonthUx-fixR13] store.load 读取修订 × 确认写入水位 单测：
  * - 已确认写入（confirmDrafts 回执，模拟 sync 'saved'）之后才落地的更早
@@ -21,7 +22,14 @@ type RefreshMod = typeof RefreshNS;
 const get = vi.fn();
 vi.mock('../src/api.js', () => ({
   get: (...a: unknown[]) => get(...(a as [string])),
-  post: vi.fn(),
+  post: vi.fn(async () => ({
+    changeId: 'c1',
+    noop: false,
+    scopes: [],
+    summary: '',
+    created: {},
+    preview: [],
+  })),
   del: vi.fn(),
   UNAUTHORIZED_EVENT: 'agenda:unauthorized',
   ApiError: class ApiError extends Error {
@@ -138,6 +146,53 @@ describe('store 读取修订水印（R13）', () => {
       const v2 = await store.day('2026-11-11');
       expect(v2.slots['9']).toBe('confirmed-v1');
       expect(store.peek<Day>('day:2026-11-11')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R16：确认登记挂 sync 回执——缓存退休期（无缓存对象，patchLocal 空转）确认值仍入台账', async () => {
+    vi.useFakeTimers();
+    try {
+    const { refresh } = await fresh();
+    const sync = await import('../src/sync.js');
+    // 无任何缓存提交（scope 从未 load / 已退休）：写入成功回执直接登记台账
+    refresh.setFieldKeyResolver((bind) => (bind === 'habit:2026-11:0:name' ? 'habits:2026-11/0#name' : undefined));
+    sync.enqueue(
+      { op: 'habit.patch', month: '2026-11', idx: 0, name: 'confirmed-9' } as never,
+      { coalesceKey: 'habits:2026-11/0#name', debounceMs: 0, scope: 'month:2026-11' },
+    );
+    await vi.advanceTimersByTimeAsync(0); // POST 成功回执
+    expect(refresh.latestConfirmed('habit:2026-11:0:name', 'stale-base')).toBe('confirmed-9');
+    // restoreFocus：无 draft 聚焦字段被退化快照渲染 → 台账覆盖为最新确认
+    document.body.innerHTML =
+      '<div id="view"><input data-bind="habit:2026-11:0:name" value="confirmed-1"></div>';
+    const el = document.querySelector<HTMLInputElement>('[data-bind="habit:2026-11:0:name"]')!;
+    el.focus();
+    const f = refresh.captureFocus();
+    el.value = 'confirmed-1'; // 模拟退化快照重渲染
+    refresh.restoreFocus(document.getElementById('view')!, f);
+    expect(el.value).toBe('confirmed-9'); // 不回退化基底，续输从最新确认起
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R16：fresh 提交剪枝台账——确认登记不遮蔽后续远端更新（防 R10 回归）', async () => {
+    vi.useFakeTimers();
+    try {
+    const { store, refresh } = await fresh();
+    refresh.setFieldKeyResolver(() => 'slots:2026-11-09/9');
+    const sync = await import('../src/sync.js');
+    sync.enqueue(
+      { op: 'slot.set', date: '2026-11-09', hour: 9, text: 'mine' } as never,
+      { coalesceKey: 'slots:2026-11-09/9', debounceMs: 0, scope: 'day:2026-11-09' },
+    );
+    await vi.advanceTimersByTimeAsync(0); // 回执 → 台账 mine
+    expect(refresh.latestConfirmed('slot:2026-11-09:9', 'x')).toBe('mine');
+    get.mockResolvedValue(dayAt('remote-new'));
+    await store.day('2026-11-09'); // fresh 提交（服务端真相含 mine 之后的远端值）
+    expect(refresh.latestConfirmed('slot:2026-11-09:9', 'x')).toBeUndefined(); // 剪枝
     } finally {
       vi.useRealTimers();
     }

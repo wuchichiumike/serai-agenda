@@ -15,7 +15,13 @@ import type {
 } from '@serai-agenda/shared/views';
 import { CALENDAR_YEARS } from '@serai-agenda/shared/limits';
 import * as api from './api.js';
-import { confirmedScopeValue, currentConfirmGen, noteConfirmedScope } from './refresh.js';
+import {
+  confirmedFieldMutations,
+  confirmedScopeValue,
+  currentConfirmGen,
+  noteConfirmedScope,
+  pruneConfirmedLedger,
+} from './refresh.js';
 import * as sync from './sync.js';
 
 const cache = new Map<string, unknown>();
@@ -87,15 +93,30 @@ function load<T>(
           return load(scope, fetcher, attempt + 1, notify);
         }
         // [MonthUx-fixR15] 安全过期终态：不写缓存（迟到旧响应一律进不来）、
-        // 解析「登记值」——scope 键的最近确认写入快照（随 patchLocal/提交
-        // 更新，缓存对象退休不影响，不再攥旧引用；无登记退显本次响应，
-        // DOM 层由 draft 保护）、安排单次延后重验；后续再到的旧响应同样走此终态。
+        // 解析「登记值」——scope 键的最近确认快照 + [MonthUx-fixR16] 台账重放
+        // （回执确认的字段值重放到快照，封顶解析 = 最新确认，非乐观旧值；
+        // 焦点丢失场景 restoreFocus 不运行，终态解析必须独立生效），无登记
+        // 退显本次响应（DOM 层由 draft 保护）、安排单次延后重验自愈 UI。
         scheduleRevalidate(scope, fetcher);
-        const good = confirmedScopeValue<T>(scope);
-        return good === undefined ? v : good;
+        const base = confirmedScopeValue<T>(scope);
+        if (base !== undefined) {
+          const view = structuredClone(base) as Record<string, unknown>;
+          for (const mut of confirmedFieldMutations(scope)) {
+            try {
+              mut(view);
+            } catch {
+              /* 字段形状不符（结构变更期）：跳过重放，重验落地对账 */
+            }
+          }
+          return view as T;
+        }
+        return v;
       }
       cache.set(scope, v);
       noteConfirmedScope(scope, v); // 提交即登记（含重验成功）
+      // [MonthUx-fixR16] fresh 提交 = 服务端真相落地（含全部此前确认写入）→
+      // 剪枝该 scope 台账，台账绝不遮蔽后续远端更新（防 R10 类回归）。
+      pruneConfirmedLedger(scope);
       if (notify) notifyRevalidated(scope);
       return v;
     },

@@ -178,4 +178,34 @@ describe('QA capped safety latest confirmed edits',()=>{it('three stale reads pr
   expect(document.querySelector(sel).defaultValue).toBe('confirmed-3');
   expect(store.peek('month:2026-11')?.habits[0].name).toBe('confirmed-3');
 },{ timeout: 12000 });
+
+it('R16：封顶窗口内继续键入 → 基底为台账最新确认（confirmed-3X 全链），退化值不得写回/写入编辑 DOM',async()=>{
+ await boot('#/month/2026-11');const sel='[data-bind="habit:2026-11:0:name"]';const store=await import('../src/store.js');
+ let input=document.querySelector<HTMLInputElement>(sel)!;input.focus();input.value='confirmed-1';input.dispatchEvent(new InputEvent('input',{bubbles:true}));input.blur();emitChange(['month:2026-11']);input.focus();
+ for(let i=1;i<=3;i++){
+   await vi.waitFor(()=>expect(monthsGets).toBe(i+1));
+   if(i>1){input=document.querySelector<HTMLInputElement>(sel)!;input.focus();input.value='confirmed-'+i;input.dispatchEvent(new InputEvent('input',{bubbles:true}));}
+   await vi.waitFor(()=>expect(postOps).toBe(i));await sleep(30);expect(slot9).toBe('confirmed-'+i);slowResolve();
+ }
+ // 封顶终态：确认台账（sync 回执登记，不依赖缓存对象）覆盖退化快照——
+ // 编辑字段显示最新确认 confirmed-3，而非乐观旧快照 confirmed-1
+ await vi.waitFor(()=>{
+   const e=document.querySelector<HTMLInputElement>(sel)!;
+   expect(e.value).toBe('confirmed-3');
+   expect(e.defaultValue).toBe('confirmed-3');
+ },{ timeout: 1500, polling: 10 });
+ // 3s 重验窗内正常续输：追加 X —— 基底必须是 confirmed-3（退化基底会发 confirmed-1X）
+ input=document.querySelector<HTMLInputElement>(sel)!;input.focus();
+ const base=input.value;expect(base).toBe('confirmed-3');
+ input.value=base+'X';input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+ await vi.waitFor(()=>expect(postOps).toBe(4),{ timeout: 1500, polling: 10 });
+ await sleep(30);
+ expect(slot9).toBe('confirmed-3X'); // 服务端：最新确认+新字符
+ expect(opsBodies.some((b)=>b.includes('confirmed-1X'))).toBe(false); // 退化值从未发出
+ // 重验成功 → cache 与 UI 收敛 confirmed-3X（自愈保持）；GET 计数有界：
+ // 首屏1 + 三轮冻结 2/3/4 + 重验 5（终态未再发链上重取）
+ await vi.waitFor(()=>expect(monthsGets).toBe(5),{ timeout: 4000, polling: 20 });
+ expect(store.peek<{habits:{name:string}[]}>('month:2026-11')!.habits[0]!.name).toBe('confirmed-3X');
+ expect(document.querySelector<HTMLInputElement>(sel)!.value).toBe('confirmed-3X');
+},{ timeout: 15000 });
 });

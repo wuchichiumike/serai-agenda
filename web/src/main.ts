@@ -20,10 +20,12 @@ import {
   affectsRoute,
   captureFocus,
   confirmDrafts,
+  latestConfirmed,
   makeInvalidateHandler,
   monthKeyOf,
   noteInput,
   restoreFocus,
+  setFieldKeyResolver,
 } from './refresh.js';
 import * as router from './router.js';
 import * as store from './store.js';
@@ -446,6 +448,22 @@ function mountShell(): void {
     ) {
       const bind = el.dataset.bind;
       if (bind) noteInput(bind, el.value);
+    }
+  });
+  // [MonthUx-fixR16] bind→fieldKey 解析器：复用 binding.toOp 的 coalesceKey
+  // 派生（服务端字段键），refresh 台账与 UI 绑定共享同一键空间（refresh 不
+  // import binding 防环）。
+  setFieldKeyResolver((bind, value) => binding.toOp(bind, value)?.coalesceKey);
+  // [MonthUx-fixR16] 聚焦归一化：编辑基底永远是最近回执确认值——封顶窗口内
+  // 退化快照即使渲染在案，聚焦续输前对齐台账，杜绝 confirmed-1X 写回丢数据。
+  viewEl?.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      if (el instanceof HTMLInputElement && el.type === 'checkbox') return;
+      const bind = el.dataset.bind;
+      if (!bind) return;
+      const led = latestConfirmed(bind, el.value);
+      if (led !== undefined && el.value !== led) el.value = led;
     }
   });
   binding.setRerender(() => void renderRoute(router.currentRoute()));

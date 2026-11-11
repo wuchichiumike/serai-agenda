@@ -8,6 +8,7 @@ import type { ApplyOpsResponse } from '@serai-agenda/shared/views';
 import * as api from './api.js';
 import { ApiError } from './api.js';
 import { t } from './i18n/index.js';
+import { noteConfirmedWrite, viewMutator } from './refresh.js';
 import * as store from './store.js';
 import { toast } from './ui/toast.js';
 
@@ -120,6 +121,41 @@ export function flush(opts: { keepalive?: boolean } = {}): Promise<void> {
   return inflight;
 }
 
+/**
+ * [MonthUx-fixR16] 写入成功回执登记（确认台账）：逐 op 提取绝对字符串值字段
+ * （恰一个才登记，避免多字段 op 的键歧义），按 coalesceKey（服务端字段键）
+ * 记入 refresh 台账——挂在回执上、不依赖缓存对象在场，缓存退休期的确认同样
+ * 入账，杜绝「confirmed 快照实为乐观旧值」的退化基底。
+ */
+const CONFIRMED_VALUE_FIELDS = [
+  'text',
+  'name',
+  'note',
+  'title',
+  'author',
+  'city',
+  'sentence',
+  'moments',
+  'grid',
+  'summary',
+  'goals',
+  'income',
+  'expense',
+  'balance',
+  'saving',
+] as const;
+
+function registerConfirmedWrites(batch: QueueItem[]): void {
+  for (const b of batch) {
+    if (!b.coalesceKey) continue;
+    const op = b.op as unknown as { op: string } & Record<string, unknown>;
+    const fields = CONFIRMED_VALUE_FIELDS.filter((k) => typeof op[k] === 'string');
+    if (fields.length === 1) {
+      noteConfirmedWrite(b.scope, b.coalesceKey, op[fields[0]!] as string, viewMutator(op));
+    }
+  }
+}
+
 async function doFlush(opts: { keepalive?: boolean }): Promise<void> {
   const batch = queue.splice(0, queue.length);
   const keys = [...new Set(batch.map((b) => b.coalesceKey))];
@@ -135,6 +171,7 @@ async function doFlush(opts: { keepalive?: boolean }): Promise<void> {
     );
     if (res.changeId) remember(res.changeId);
     retryDelay = 1000;
+    registerConfirmedWrites(batch); // [MonthUx-fixR16] 回执确认登记（先于状态跃迁）
     setUnconfirmedWrites(false); // [MonthUx-fixR456] R6：确认落库，清除未确认态
     terminal = 'saved';
   } catch (e) {

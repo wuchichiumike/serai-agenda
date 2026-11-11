@@ -18,6 +18,9 @@
  * （R13 水位同值漏判）不再发生。
  * [MonthUx-fixR15] 登记值 confirmedScopeValues（scope → 最近确认写入快照）：
  * 封顶终态兜底显示随每次确认更新，不攥缓存旧对象引用。
+ * [MonthUx-fixR16] 确认台账 confirmedLedger（fieldKey → 最近回执确认值）：
+ * 登记挂在 sync 写入成功回执上、不依赖缓存对象在场；restoreFocus/focusin 以
+ * 台账覆盖退化快照，杜绝封顶窗口续输把旧确认值写回服务端（数据丢失）。
  */
 
 import { addDays, parseYmd, weekdaySundayFirst } from '@serai-agenda/shared/dates';
@@ -141,6 +144,186 @@ export function confirmedScopeValue<T>(scope: string): T | undefined {
 }
 
 /**
+ * [MonthUx-fixR16] 确认台账：fieldKey（= coalesceKey，服务端字段键）→ 最近
+ * 一次 sync 落库回执确认的绝对值。登记挂在写入成功回执（sync.registerConfirmedWrites）
+ * 上，不依赖缓存对象在场——缓存退休期（invalidate 后 patchLocal 空转）的
+ * 确认 2/3 同样入台账，是「最新确认」的权威来源。
+ * 消费：restoreFocus 对聚焦字段以台账覆盖已判旧快照（退化值不得写进编辑
+ * DOM、不得成为续输基底）；main.ts focusin 归一化（聚焦即对齐最新确认值）；
+ * store fresh 提交（服务端真相落地）时按 scope 剪枝，台账不遮蔽后续远端更新。
+ */
+export type ViewMut = (view: Record<string, unknown>) => void;
+
+const confirmedLedger = new Map<string, { scope: string; value: string; mut: ViewMut | null }>();
+
+/**
+ * 单字段字符串写入的视图重放子（与 binding.applyLocal 对应分支语义一致）。
+ * 结构性变更（add/delete）与布尔/数值（无退化基底问题）返回 null——台账不覆盖。
+ */
+export function viewMutator(op: { op: string } & Record<string, unknown>): ViewMut | null {
+  switch (op.op) {
+    case 'slot.set': {
+      const k = String(op.hour);
+      const t = op.text as string;
+      return (v) => {
+        const slots = v.slots as Record<string, string>;
+        if (t.trim() === '') delete slots[k];
+        else slots[k] = t;
+      };
+    }
+    case 'day.patch': {
+      const grid = op.grid as string | undefined;
+      const summary = op.summary as string | undefined;
+      if (grid === undefined && summary === undefined) return null;
+      return (v) => {
+        if (grid !== undefined) v.grid = grid;
+        if (summary !== undefined) v.summary = summary;
+      };
+    }
+    case 'month.patch': {
+      const moneyFields = ['income', 'expense', 'balance', 'saving'] as const;
+      const picked = moneyFields.filter((f) => typeof op[f] === 'string');
+      if (!picked.length) return null;
+      return (v) => {
+        const money = v.money as Record<string, string>;
+        for (const f of picked) money[f] = op[f] as string;
+      };
+    }
+    case 'todo.patch': {
+      if (typeof op.text !== 'string') return null;
+      const id = op.id as string;
+      const text = op.text;
+      return (v) => {
+        const t = (v.todos as { id: string; text: string }[]).find((x) => x.id === id);
+        if (t) t.text = text;
+      };
+    }
+    case 'habit.patch': {
+      if (typeof op.name !== 'string') return null;
+      const idx = op.idx as number;
+      const name = op.name;
+      return (v) => {
+        const h = (v.habits as { idx: number; name: string }[]).find((x) => x.idx === idx);
+        if (h) h.name = name;
+      };
+    }
+    case 'list.patch': {
+      const text = typeof op.text === 'string' ? op.text : undefined;
+      const city = typeof op.city === 'string' ? op.city : undefined;
+      if (text === undefined && city === undefined) return null;
+      const id = op.id as string;
+      return (v) => {
+        for (const key of ['wish', 'travel', 'shopping'] as const) {
+          const l = (v[key] as { id: string; text?: string; city?: string }[] | undefined)?.find(
+            (x) => x.id === id,
+          );
+          if (l) {
+            if (text !== undefined) l.text = text;
+            if (city !== undefined) l.city = city;
+          }
+        }
+      };
+    }
+    case 'reading.patch':
+    case 'movie.patch': {
+      const fields = ['title', 'author', 'note'].filter((f) => typeof op[f] === 'string');
+      if (!fields.length) return null;
+      const id = op.id as string;
+      const listKey = op.op === 'reading.patch' ? 'readings' : 'movies';
+      return (v) => {
+        const rec = (v[listKey] as { id: string }[] | undefined)?.find((x) => x.id === id) as
+          | Record<string, unknown>
+          | undefined;
+        if (rec) for (const f of fields) rec[f] = op[f];
+      };
+    }
+    case 'year.patch': {
+      const fields = ['sentence', 'moments', 'notes'].filter((f) => typeof op[f] === 'string');
+      if (!fields.length) return null;
+      return (v) => {
+        for (const f of fields) v[f] = op[f];
+      };
+    }
+    case 'project.patch': {
+      const fields = ['title', 'goals', 'summary'].filter((f) => typeof op[f] === 'string');
+      if (!fields.length) return null;
+      return (v) => {
+        for (const f of fields) v[f] = op[f];
+      };
+    }
+    case 'project.item': {
+      if (typeof op.text !== 'string') return null;
+      const grp = op.grp as number;
+      const idx = op.idx as number;
+      const text = op.text;
+      return (v) => {
+        const g = (v.groups as { grp: number; items: { idx: number; text: string }[] }[]).find(
+          (x) => x.grp === grp,
+        );
+        const it = g?.items.find((x) => x.idx === idx);
+        if (it) it.text = text;
+      };
+    }
+    case 'project.group': {
+      if (typeof op.title !== 'string') return null;
+      const grp = op.grp as number;
+      const title = op.title;
+      return (v) => {
+        const g = (v.groups as { grp: number; title: string }[]).find((x) => x.grp === grp);
+        if (g) g.title = title;
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+export function noteConfirmedWrite(
+  scope: string,
+  fieldKey: string,
+  value: string,
+  mut: ViewMut | null,
+): void {
+  confirmedLedger.set(fieldKey, { scope, value, mut });
+}
+
+/** 该 scope 全部已确认字段重放子（同键更新保留原位 = 该字段最新值） */
+export function confirmedFieldMutations(scope: string): ViewMut[] {
+  const out: ViewMut[] = [];
+  for (const e of confirmedLedger.values()) {
+    if (e.scope === scope && e.mut) out.push(e.mut);
+  }
+  return out;
+}
+
+export function pruneConfirmedLedger(scope: string): void {
+  for (const [k, e] of [...confirmedLedger]) {
+    if (e.scope === scope) confirmedLedger.delete(k);
+  }
+}
+
+/** bind → fieldKey 解析器（main.ts 注入 binding.toOp 的 coalesceKey 派生；refresh 不 import binding 防环） */
+let fieldKeyResolver: ((bind: string, value: string) => string | undefined) | null = null;
+
+export function setFieldKeyResolver(
+  fn: (bind: string, value: string) => string | undefined,
+): void {
+  fieldKeyResolver = fn;
+}
+
+/** 该绑定字段最近一次回执确认的绝对值（无解析器/无登记 → undefined） */
+export function latestConfirmed(bind: string, current: string): string | undefined {
+  if (!fieldKeyResolver) return undefined;
+  let key: string | undefined;
+  try {
+    key = fieldKeyResolver(bind, current);
+  } catch {
+    return undefined;
+  }
+  return key ? confirmedLedger.get(key)?.value : undefined;
+}
+
+/**
  * 修订确认回执（main.ts 在 sync 状态 'saved' 时调用）。只清除「本次确认时刻
  * 之前」记录的修订（rev ≤ 水位）；单线程下二者等价，水位写法显式承载语义：
  * 确认时若已有更新修订（键入发生在回执之后），那属于下一批未确认写入，不清。
@@ -210,6 +393,16 @@ export function restoreFocus(root: HTMLElement, f: FocusInfo | null): void {
       el.focus();
       setSel(el, draft.value.length, draft.value.length);
     }
+    return;
+  }
+  // [MonthUx-fixR16] 无 draft（编辑已确认）时以确认台账为准：渲染值 ≠ 最近
+  // 回执确认值 ⇒ 快照是退化旧值（封顶终态/迟到响应），禁止写进编辑字段——
+  // 采用最新登记并让续输基底正确；台账在 fresh 提交时剪枝，不遮蔽真实远端更新。
+  const led = latestConfirmed(f.bind, el.value);
+  if (led !== undefined && el.value !== led) {
+    el.value = led;
+    el.focus();
+    setSel(el, led.length, led.length);
     return;
   }
   if (el.value !== f.value) {
