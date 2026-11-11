@@ -63,10 +63,14 @@ let monthsGets = 0;
 let slowResolve: ((v: unknown) => void) | null = null;
 /** 开启后 days GET（首屏之后）返回未决 Promise，由测试手动放行（模拟慢 GET 旧快照迟到） */
 let slowMode = false;
-/** [MonthUx-fixR10] 开启后 api/ops POST 挂起，由 resolveOps(i) 逐个放行（模拟落库在途窗口） */
+/** 开启后 api/ops POST 挂起，由 resolveOps(i) 逐个放行（模拟落库在途窗口） */
 let slowOps = false;
 let postOps = 0;
 let opsResolvers: Array<() => void> = [];
+/** [MonthUx-fixR13] 开启后 days GET（首屏之后）以「请求发起时刻」冻结快照并挂起，
+    由 frozenResolvers 逐个放行（模拟在途旧 GET 晚于 POST 确认迟到落地） */
+let frozenMode = false;
+let frozenResolvers: Array<() => void> = [];
 
 class MockES {
   static instances: MockES[] = [];
@@ -101,6 +105,12 @@ vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
   if (/api\/days\?/.test(u)) return ok([]);
   if (/api\/days\//.test(u)) {
     daysGets += 1;
+    if (frozenMode && daysGets > 1) {
+      const snap = dayView(); // 请求发起即冻结快照
+      return new Promise((r) => {
+        frozenResolvers.push(() => r(ok(snap)));
+      });
+    }
     if (slowMode && daysGets > 1) {
       // 未决 Promise，响应体在 resolve 时刻取 slot9（键入只改 DOM 不改夹具 → 旧快照）
       return new Promise((r) => {
@@ -139,6 +149,7 @@ async function boot(hash: string): Promise<void> {
   opsN = 0;
   postOps = 0;
   opsResolvers = [];
+  frozenResolvers = [];
   daysGets = 0;
   monthsGets = 0;
   slowResolve = null;
@@ -173,6 +184,7 @@ beforeEach(() => {
   todoText = 'A';
   slowMode = false;
   slowOps = false;
+  frozenMode = false;
 });
 
 describe('main 集成（真实模块 + mock fetch/EventSource）', () => {
@@ -325,5 +337,42 @@ describe('main 集成（真实模块 + mock fetch/EventSource）', () => {
       },
       { timeout: 1500, polling: 10 },
     );
+  });
+
+  it('R13：在途旧 GET 晚于 POST 确认迟到落地 → 作废重取，UI 与缓存均为已确认新值', async () => {
+    frozenMode = true; // 慢 GET：请求发起即冻结快照（reviewer 场景关键时序）
+    await boot('#/day/2026-11-09');
+    const el = slotEl();
+    expect(el.value).toBe('old');
+    el.focus();
+
+    emitChange(['day:2026-11-09']); // GET#2 起点（快照冻结为 old，挂起）
+    await vi.waitFor(() => expect(frozenResolvers.length).toBe(1));
+    await sleep(30);
+    el.value = 'typed-after-get-start';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await vi.waitFor(
+      () => expect(opsBodies.some((b) => b.includes('typed-after-get-start'))).toBe(true), // 500ms 防抖 POST 确认
+      { timeout: 1500, polling: 10 },
+    );
+    slot9 = 'typed-after-get-start'; // 服务端权威值 = 已确认新值
+
+    frozenResolvers.shift()!(); // 释放迟到 GET（old 快照）→ 水印判定过期 → 有界重取
+    await vi.waitFor(() => expect(frozenResolvers.length).toBe(1)); // 重取 GET#3 已发起
+    frozenResolvers.shift()!(); // 放行（其快照冻结于重取起点 = 新值）
+
+    await vi.waitFor(
+      () => {
+        const e2 = slotEl();
+        expect(e2.value).toBe('typed-after-get-start'); // UI 不得回 old
+        expect(e2.getAttribute('value')).toBe('typed-after-get-start'); // defaultValue 同为最新
+      },
+      { timeout: 1500, polling: 10 },
+    );
+    const store = await import('../src/store.js');
+    expect(store.peek<{ slots: Record<string, string> }>('day:2026-11-09')!.slots['9']).toBe(
+      'typed-after-get-start',
+    ); // 缓存未被旧快照污染
+    expect(daysGets).toBeLessThanOrEqual(4); // 有界：首屏 + 迟到 + 重取（+ 余量）
   });
 });

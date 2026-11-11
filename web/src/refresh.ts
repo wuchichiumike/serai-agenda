@@ -95,9 +95,26 @@ export interface FocusInfo {
  */
 const drafts = new Map<string, { value: string; rev: number }>();
 let revSeq = 0;
+/**
+ * [MonthUx-fixR13] 最近确认写入水位：confirmDrafts（sync 'saved' 回执）时推进到
+ * 当时的编辑修订号。store.load 在请求起点打读取修订，落地时若水位已越过它，
+ * 说明快照必然早于该次已确认写入——响应作废并重取（有界），迟到旧 GET 不得
+ * 盖回已确认新值（UI 与缓存都不行）。
+ */
+let writeConfirmedRev = 0;
 
 export function noteInput(bind: string, value: string): void {
   drafts.set(bind, { value, rev: ++revSeq });
+}
+
+/** 当前编辑修订号（读请求起点打戳用） */
+export function currentWriteRev(): number {
+  return revSeq;
+}
+
+/** 自读取修订 readRev 起，是否发生过已确认写入 */
+export function hasConfirmedWriteSince(readRev: number): boolean {
+  return writeConfirmedRev > readRev;
 }
 
 /**
@@ -110,6 +127,7 @@ export function confirmDrafts(): void {
   for (const [bind, d] of [...drafts]) {
     if (d.rev <= watermark) drafts.delete(bind);
   }
+  writeConfirmedRev = watermark; // [MonthUx-fixR13] 推进确认写入水位
 }
 
 export function hasDraft(bind: string): boolean {

@@ -15,6 +15,7 @@ import type {
 } from '@serai-agenda/shared/views';
 import { CALENDAR_YEARS } from '@serai-agenda/shared/limits';
 import * as api from './api.js';
+import { currentWriteRev, hasConfirmedWriteSince } from './refresh.js';
 import * as sync from './sync.js';
 
 const cache = new Map<string, unknown>();
@@ -47,15 +48,24 @@ export function nowHour(): number {
   return Number.isInteger(h) ? h : -1;
 }
 
-function load<T>(scope: string, fetcher: () => Promise<T>): Promise<T> {
+/** [MonthUx-fixR13] 过期读作废后的有界重取次数（防连续确认写入下的无限循环） */
+const STALE_REFETCH_MAX = 2;
+
+function load<T>(scope: string, fetcher: () => Promise<T>, attempt = 0): Promise<T> {
   const hit = cache.get(scope);
   if (hit !== undefined) return Promise.resolve(hit as T);
   const fly = inflight.get(scope);
   if (fly) return fly as Promise<T>;
+  // [MonthUx-fixR13] 请求起点携带读取修订：落地时若「最近确认写入」水位已越过
+  // 它，快照必然早于该次已确认写入——作废响应（不入缓存），有界重取该 scope。
+  const readRev = currentWriteRev();
   const p = fetcher().then(
     (v) => {
-      cache.set(scope, v);
       inflight.delete(scope);
+      if (hasConfirmedWriteSince(readRev) && attempt < STALE_REFETCH_MAX) {
+        return load(scope, fetcher, attempt + 1);
+      }
+      cache.set(scope, v);
       return v;
     },
     (e: unknown) => {
