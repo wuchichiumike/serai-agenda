@@ -343,8 +343,11 @@ body.embed .logout-btn { display: none; }
   @keyframes mInL { from { opacity: .3; transform: translateX(24px); } }
   @keyframes mInR { from { opacity: .3; transform: translateX(-24px); } }
 
-  /* 顶部 sticky 面包屑导航栏 */
-  .m-topbar { display: flex; position: sticky; top: 0; z-index: 20; align-items: center; gap: 4px; padding: calc(var(--sat) + 6px) 10px 6px; min-height: calc(var(--top-h) + var(--sat)); background: var(--glass); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); }
+  /* 顶部 sticky 面包屑导航栏。
+     [MonthUx-mobile] 移除 backdrop-filter：iOS WebKit 会把它连文字一起光栅化成
+     合成层，sticky 滚动停在分数像素偏移时整层被平移 → 顶栏日期文字发虚。
+     --glass 本身 alpha .92 近不透明，纸面观感与可读性不依赖这层模糊。 */
+  .m-topbar { display: flex; position: sticky; top: 0; z-index: 20; align-items: center; gap: 4px; padding: calc(var(--sat) + 6px) 10px 6px; min-height: calc(var(--top-h) + var(--sat)); background: var(--glass); border-bottom: 1px solid var(--line); }
   .m-topbar .nav-btn { width: 40px; height: 40px; border-radius: 12px; font-size: 26px; line-height: 1; color: var(--ink-2); display: grid; place-items: center; flex: none; }
   .m-topbar .nav-btn:active, .m-topbar .today-btn:active { background: var(--press-bg); }
   .m-crumbs { display: block; flex: 1; min-width: 0; text-align: center; position: relative; padding: 2px 0; }
