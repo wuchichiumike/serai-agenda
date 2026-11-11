@@ -337,7 +337,7 @@ body.embed .logout-btn { display: none; }
   .app { display: block; height: auto; min-height: 100dvh; max-width: 560px; margin: 0 auto; position: relative; }
   .app .nav, .main > .topbar { display: none; }
   .main { display: block; overflow: visible; min-width: 0; }
-  .view { flex: none; overflow: visible; padding: 14px 14px calc(var(--tab-h) + var(--sab) + 90px); display: flex; flex-direction: column; gap: 14px; }
+  .view { flex: none; overflow: visible; margin-top: calc(var(--top-h) + var(--sat)); padding: 14px 14px calc(var(--tab-h) + var(--sab) + 90px); display: flex; flex-direction: column; gap: 14px; }
   .view.swipe-l { animation: mInL .22s ease; }
   .view.swipe-r { animation: mInR .22s ease; }
   @keyframes mInL { from { opacity: .3; transform: translateX(24px); } }
@@ -347,11 +347,10 @@ body.embed .logout-btn { display: none; }
      [MonthUx-mobile] 实测 Safari 清晰、主屏 PWA（standalone）发虚 → 根因不在
      backdrop-filter（已删）而在 iOS standalone 对 sticky 层的分数像素光栅化：
      translateZ(0) 强制顶栏独立合成层，按设备 DPR 重排文字。 */
-  /* [MonthUx-mobile4] 实验：不透明底 + 去 translateZ，让顶栏留在主图层（全 DPR 光栅化）。
-     截图判读：整条 sticky 栏统一低分辨率（含本应最锐利的白底黑字「今天」），
-     内容区同字体同尺寸清晰 → 半透明 --glass 迫使顶栏独立合成，iOS PWA 对该层
-     低 DPR 光栅化。--glass alpha .92 近不透明，改实底视觉几乎无差。 */
-  .m-topbar { display: flex; position: sticky; top: 0; z-index: 20; align-items: center; gap: 4px; padding: calc(var(--sat) + 6px) 10px 6px; min-height: calc(var(--top-h) + var(--sat)); background: var(--paper); border-bottom: 1px solid var(--line); }
+  /* [MonthUx-mobile5] sticky → fixed：同一次 PWA 会话内 fixed 的 tabbar 全图锐利、
+     sticky 的顶栏整条发虚（backdrop-filter/translateZ/不透明底三实验均无效）——
+     几何照抄 tabbar（居中 + translateX），顶栏脱离文档流后由 .view 补等距 margin-top。 */
+  .m-topbar { display: flex; position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 560px; z-index: 20; align-items: center; gap: 4px; padding: calc(var(--sat) + 6px) 10px 6px; min-height: calc(var(--top-h) + var(--sat)); background: var(--paper); border-bottom: 1px solid var(--line); }
   .m-topbar .nav-btn { width: 40px; height: 40px; border-radius: 12px; font-size: 26px; line-height: 1; color: var(--ink-2); display: grid; place-items: center; flex: none; }
   .m-topbar .nav-btn:active, .m-topbar .today-btn:active { background: var(--press-bg); }
   .m-crumbs { display: block; flex: 1; min-width: 0; text-align: center; position: relative; padding: 2px 0; }
