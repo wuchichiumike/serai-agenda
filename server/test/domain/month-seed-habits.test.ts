@@ -660,19 +660,29 @@ describe('[MonthUx-final D2] month.patch 先建 months 行也补种', () => {
     await a.app.close();
   });
 
-  it('域级：month.patch apply 同事务补种，已有 ≥3 todo / 有 habit 行不塞', () => {
+  it('域级：未 GET 先 month.patch 首建月补种，undo 恢复写前', () => {
     const t = makeCtx();
-    applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 2 }], meta());
-    expect(t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M)).toEqual({ c: 3 });
+    const before = dumpAll(t.db);
+    const r = applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 2 }], meta());
+    expect(todoCount(t.db, M)).toBe(3);
     expect(t.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?').get(M)).toEqual({ c: 1 });
-    // 用户删到 2 条 + 删光习惯后 patch：补 todo 到 3，habit 零行 → 补 idx0
+    expect(r.changeId).not.toBeNull();
+    undoChange(t.ctx, r.changeId!, { userId: USER_ID, role: 'owner' });
+    expect(dumpAll(t.db)).toEqual(before);
+  });
+
+  it('域级：已物化后删除 todo/habit 再 month.patch（rate/money）不补种', () => {
+    const t = makeCtx();
+    seedMonthOnRead(t.db, M, T0);
     const ids = t.db.prepare('SELECT id FROM todos WHERE month = ? LIMIT 1').all(M) as { id: string }[];
     applyOps(t.ctx, [{ op: 'todo.delete', id: ids[0]!.id }], meta());
     applyOps(t.ctx, [{ op: 'habit.delete', month: M, idx: 0 }], meta());
-    applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 4 }], meta());
-    expect(t.db.prepare('SELECT COUNT(*) AS c FROM todos WHERE month = ?').get(M)).toEqual({ c: 3 });
-    expect(
-      t.db.prepare('SELECT idx FROM habits WHERE month = ?').get(M),
-    ).toEqual({ idx: 0 });
+    applyOps(t.ctx, [{ op: 'month.patch', month: M, rate: 4, income: '100' }], meta());
+    expect(todoCount(t.db, M)).toBe(2);
+    expect(t.db.prepare('SELECT COUNT(*) AS c FROM habits WHERE month = ?').get(M)).toEqual({ c: 0 });
+    expect(t.db.prepare('SELECT rate, income FROM months WHERE month = ?').get(M)).toEqual({
+      rate: 4,
+      income: '100',
+    });
   });
 });

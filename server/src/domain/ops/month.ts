@@ -33,19 +33,23 @@ export const monthPatch: OpHandler<OpOf<'month.patch'>> = {
     for (const f of ['income', 'expense', 'balance', 'saving'] as const) {
       if (op[f] !== undefined) patch[f] = normalizeSingleLine(op[f]!);
     }
+    const existed = readRow(db, keyOf('months', [op.month]));
     upsertMerged(db, 'months', [op.month], patch, now);
     // [MonthUx-final D2] months 行 = 已物化标记：agent 先 month.patch 建行会让
-    // 用户首开 GET 跳过播种（需求①⑤静默失效），故同事务内补种（幂等）。
-    // 补种新行键并入 extra 快照（before=null），undo 连补种行一起删，全表可逆。
-    const seeded = seedMonthContent(db, op.month, now);
-    mergeExtra(
-      extra,
-      [
-        ...seeded.todoIds.map((id) => keyOf('todos', [id])),
-        ...seeded.habitIdxs.map((i) => keyOf('habits', [op.month, i])),
-      ],
-      {},
-    );
+    // 用户首开 GET 跳过播种（需求①⑤静默失效），故仅在本次首建该月时同事务补种。
+    // 已物化月份的 patch 一律零补种，尊重用户删除。补种新行键并入 extra 快照
+    // （before=null），undo 连补种行一起删，全表可逆。
+    if (!existed) {
+      const seeded = seedMonthContent(db, op.month, now);
+      mergeExtra(
+        extra,
+        [
+          ...seeded.todoIds.map((id) => keyOf('todos', [id])),
+          ...seeded.habitIdxs.map((i) => keyOf('habits', [op.month, i])),
+        ],
+        {},
+      );
+    }
   },
   preview: (op, db, _today) => {
     const cur = readRow(db, keyOf('months', [op.month]));
