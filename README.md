@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="web/public/logo-mark-v5.svg" width="110" alt="SerAI Agenda logo" />
+<img src="web/public/logo-mark-v3.png" width="110" alt="SerAI Agenda logo" />
 
 # SerAI Agenda
 
