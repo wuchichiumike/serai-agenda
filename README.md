@@ -1,112 +1,96 @@
+<div align="center">
+
+<img src="web/public/logo-mark-v5.svg" width="110" alt="SerAI Agenda logo" />
+
 # SerAI Agenda
 
-单用户电子手账 + 日程网站（规格见 [docs/00-README.md](docs/00-README.md)）。服务只监听 `127.0.0.1:8080`，经 Cloudflare Tunnel 和/或 Tailscale Serve 对外。
+**一张自己的纸。日记、计划、账目、读书清单——全在一台你自己拥有的服务器上。**
 
-- 项目根（本机）：`/Users/mikewu/Desktop/serai-agenda`
-- 凭据与配置：项目根 `.env`（权限 600，已 gitignore，参考 `.env.example`）
-- 数据：`~/Library/Application Support/SerAI Agenda/`（`agenda.db` + `backups/`，目录 700）
-- 日志：`~/Library/Logs/SerAI Agenda/`（pino JSON）
+*A self-hosted paper planner: days, months, years, projects, habits, money and books. Your data, your machine.*
 
-## 安装（macOS LaunchAgent）
+</div>
 
-先填好 `.env`（脚本不会从 example 自动生成），然后：
+---
 
-```bash
-bash deploy/install.sh --dry-run   # 先看将执行什么（不写系统、不启服务）
-bash deploy/install.sh             # 正式安装（幂等，可重复执行）
-```
+大多数效率工具都在把你推向云端订阅。SerAI Agenda 反过来：**它是一页纸**——纸纹、点阵、宋体字、随手写——只不过这页纸恰好会提醒你、记得你写过什么、并且永远只属于你。
 
-install.sh 会：检查 node ≥ 22.13 / pnpm /（按 `ACCESS_MODE`）cloudflared、tailscale；建目录并设权限；`pnpm install --frozen-lockfile && pnpm build`；渲染 `deploy/launchd/*.plist.tmpl` 到 `~/Library/LaunchAgents/` 并 `launchctl bootstrap`（只动 `com.serai.agenda.*`）；按 `ACCESS_MODE` 提示入口配置；最后跑 `pnpm agenda doctor`。
+## 长这样
 
-卸载：`bash deploy/uninstall.sh`（bootout 并删除这两个 plist，关本项目的 `tailscale serve 443`；**不删数据目录**）。
+| 日计划：5–24 点整点时间轴，点一下就写 | 月计划：习惯打卡 + 碎银几两 + TO DO |
+|:---:|:---:|
+| ![日计划](screenshots/01-day-desktop.png) | ![月计划](screenshots/02-month-desktop.png) |
 
-### Cloudflare 模式（默认，`ACCESS_MODE=cloudflare|both`）
+| 项目：目标、分组清单、进度环 | 日程助手：说人话改日程，先提案后写入 |
+|:---:|:---:|
+| ![项目](screenshots/03-project.png) | ![助手](screenshots/07-chat.png) |
 
-1. `cp ~/.cloudflared/config.yml deploy/cloudflared.yml`，把 `credentials-file` 改成**绝对路径**（模板与说明见 [deploy/cloudflared.yml.example](deploy/cloudflared.yml.example)）。
-2. `deploy/cloudflared.yml` 含本机路径，已在 `.gitignore`；仓库只提交 example。
-3. 安装脚本只以 `--config deploy/cloudflared.yml run agenda-mac` 起本项目的 tunnel；**绝不修改 `~/.cloudflared/config.yml`，不碰其它 tunnel（如 SerAI）**。
-4. 验收：`cloudflared tunnel info agenda-mac` 有活跃连接；`curl -sI https://agenda.serainetwork.com/api/health` 返回 200。
+| 手机 PWA · 夜墨 | 手机 PWA · 樱雾花笺 |
+|:---:|:---:|
+| ![移动夜墨](screenshots/05-mobile-day.png) | ![移动樱花](screenshots/06-mobile-month.png) |
 
-### Tailscale 模式（`ACCESS_MODE=tailscale|both`）
+## 为什么好用
 
-安装脚本只打印指引，由你确认后执行：
+- **像纸一样快**。打开就是一天，5 点到 24 点每格点进去直接写，没有弹窗、没有表单、没有"新建条目"按钮。周条一键跳日期，`今天` 永远在手边。
+- **每一步都能反悔**。所有改动走统一的变更日志：「最近修改」面板逐条列出谁（你或助手）在什么时候改了什么，**一键撤销**，撤销本身也可以再撤销。手滑删掉一周安排？回来就是。
+- **会听话的日程助手**。右上角 ✦ 打开助手，说"明天下午 4 点和导师开会、把今天 9 点的事移到 10 点"，它生成**变更提案**给你逐条确认才写入——AI 永远不会背着你改你的日程。（配任意 OpenAI 兼容 LLM 即活，不配也能用规则解析。）
+- **纸面有八种质感**。米纸、霜蓝瓷、夜墨之外，还有燕麦亚麻、雾青水彩、竹青条纹、樱雾花笺、墨靛呢格——纹理全部纯 CSS 绘制，深色主题下 logo 自动反色。手机状态栏颜色随主题联动。
+- **年、月、日、项目四层视角**。年计划放心愿/旅行/购物/读过的书/看过的电影和"给今年的一句话"；月计划管习惯打卡和收支；日计划管今天；项目页把大目标拆成每组三行的清单，进度环挂在卡片上。
+- **两个设备同时打开，互相看得见**。基于 SSE 的实时同步：手机上写一笔，桌面浏览器自动刷新——正在输入的内容不会被覆盖。
+- **它是你的**。单用户设计，没有账号体系、没有遥测、没有协作邀请入口。数据就是一个 SQLite 文件（外加 WAL），`pnpm agenda export` 一键导出全部 JSON，`backup` 自动留 14 天日备。
+- **手机上像个真 App**。加到主屏幕就是全屏 PWA：底部标签栏、滑动切页、长按多选、键盘避让，深色模式齐活。
+- **七种语言**。中/繁/英/日/韩/西/法，跟随系统语言自动选择，设置里随时改。
+- **工程上认真**。664 个自动化测试；接口全部 zod strict 校验（多一个字段就 400）；每次数据库迁移前自动备份；`pnpm agenda doctor` 九项自检。
 
-```bash
-tailscale serve --bg --https=443 http://127.0.0.1:8080
-tailscale serve status   # 应显示 https://<machine>.<tailnet>.ts.net → http://127.0.0.1:8080
-```
+## 快速开始（macOS）
 
-把该地址追加进 `.env`：`PUBLIC_ORIGINS=https://agenda.serainetwork.com,https://caelum.taila9ec07.ts.net`，然后
-`launchctl kickstart -k gui/$UID/com.serai.agenda.server`。
-只有 tailnet 内设备可访问；**不要开 Funnel**（`tailscale funnel` 会把服务暴露公网）。
-直连 `http://100.x.y.z:8080` 需 `HOST=0.0.0.0` + `ALLOW_PUBLIC_BIND=1` + `COOKIE_SECURE=0`，没有 TLS，**不推荐**（doctor 会警告）。
-
-## 日常命令
+要求：Node ≥ 22.13、pnpm。
 
 ```bash
-pnpm agenda check-env          # 校验 .env（只输出 <set>/<missing>/<default>，不打印值）
-pnpm agenda doctor             # 九项自检（09 §5）：✓/✗ + 修复提示
-pnpm agenda backup             # 手动备份，打印文件路径
-pnpm agenda sessions [--revoke <id>|--revoke-all]
-pnpm agenda export out.json    # 导出全部业务数据
+git clone https://github.com/wuchichiumike/serai-agenda.git
+cd serai-agenda
+cp .env.example .env && chmod 600 .env    # 填入 USERNAME / PASSWORD
+pnpm install
+bash deploy/install.sh --dry-run          # 先看要做什么
+bash deploy/install.sh                    # 安装并启动 LaunchAgent
+open http://127.0.0.1:8080
 ```
 
-日志轮转（可选，需 sudo，脚本不代做）：把 [deploy/newsyslog/serai-agenda.conf](deploy/newsyslog/serai-agenda.conf) 里的 `<user>` 换成你的用户名后
-`sudo cp` 到 `/etc/newsyslog.d/`。
+服务只监听 `127.0.0.1`。想从手机访问，两条安全路线二选一：
 
-## 升级
+| 路线 | 适合 | 怎么做 |
+|---|---|---|
+| **Cloudflare Tunnel** | 有自己域名 | 命名隧道指向 8080，全程 HTTPS，不开任何端口 |
+| **Tailscale Serve** | 只有自己的设备 | `tailscale serve --bg --https=443 http://127.0.0.1:8080`，仅 tailnet 内可达 |
+
+完整部署、升级、备份恢复、日志轮转说明见 [docs/09-deploy-ops.md](docs/09-deploy-ops.md)。
+
+### 日常命令
 
 ```bash
-git pull && pnpm install && pnpm build
-launchctl kickstart -k gui/$UID/com.serai.agenda.server
+pnpm agenda doctor        # 九项自检：环境/凭据/服务/备份/入口……全 ✓ 才算装好
+pnpm agenda backup        # 手动备份数据库
+pnpm agenda export my.json  # 全量数据导出（JSON）
+pnpm agenda sessions      # 查看/吊销登录会话
 ```
 
-服务启动时自动迁移，迁移前自动备份。
+## 技术一览
 
-## 备份与恢复（docs/09 §6）
-
-自动备份：每天一次 + 每次迁移前一次，保留 14 天（`BACKUP_KEEP_DAYS`）。手动：`pnpm agenda backup`。
-
-**恢复步骤**（没有自动恢复命令，按序手动执行；`~` 为本机用户家目录）：
-
-1. 停服务：`launchctl bootout gui/$UID/com.serai.agenda.server`
-2. 把当前数据移走备份（不要直接删）：
-   ```bash
-   D="$HOME/Library/Application Support/SerAI Agenda"
-   mkdir -p /tmp/agenda-recover-$(date +%s)
-   mv "$D/agenda.db" "$D/agenda.db-wal" "$D/agenda.db-shm" /tmp/agenda-recover-*/ 2>/dev/null
-   ```
-3. 把要恢复的备份复制为数据库：`cp "$D/backups/agenda-<时间戳>-<tag>.db" "$D/agenda.db"`
-4. 重新启动：`launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.serai.agenda.server.plist`
-5. 跑 `pnpm agenda doctor` 确认全 ✓，页面上核对数据。
-
-导出兜底：页面上的 `GET /api/export`，或 `pnpm agenda export file.json`。
-
-## 开发
-
-```bash
-pnpm install && pnpm build && pnpm test
-pnpm dev                        # server + web 并行 dev
+```
+pnpm monorepo
+├─ shared/      zod v4 Op 协议（34 种操作，全部 strict）+ 视图类型 + schema 派生
+├─ server/      Fastify 5 + node:sqlite(WAL)，单一写入路径 applyOps + 写前快照撤销
+├─ web/         Vite + 原生 TypeScript，零框架、零运行时依赖，SSE 实时同步
+└─ dsh-plugin/  可选：DeepSeek Harness 插件，让桌面 AI 也能读写你的日程
 ```
 
-dsh 插件（`dsh-plugin/`）安装与用法见 [docs/08-dsh-plugin.md](docs/08-dsh-plugin.md)。
+- 一切写入都是 **Op**：乐观更新 → 防抖合并 → 落库 → 广播。没有"保存"按钮，写完自动走。
+- 撤销是**快照语义**：每条变更记录改动前的完整行数据，撤销即恢复原状，跨设备同理。
+- 主题只有 CSS 变量 + 渐变/SVG 纹理，没有任何图片资源和运行时主题引擎。
 
-## 多语言（i18n）
+## 文档
 
-前端全部界面文案集中在 `web/src/i18n/`，现有 **7 种语言**：简体中文（zh，源语言）、繁體中文（zhtw）、日本語（ja）、한국어（ko）、English（en）、Español（es）、Français（fr）。
+完整规格在 [docs/](docs/00-README.md)：架构、数据模型、Op 协议、HTTP API、服务端模块、前端、内置 Agent、插件、部署运维、测试计划。
 
-- `zh.ts` — 源语言目录（唯一真源，297 key [SolAudit-C 2026-11-10 实测：七目录各 297 对齐；原文 253 为 95d0ab1 时点旧值]），扁平点号 key（`nav/day/month/project/yearly/cards/review/calendar/activity/chat/login/settings/common/toast/picker…`），值支持 `{n}` 插值。
-- `zhtw.ts` / `ja.ts` / `ko.ts` / `en.ts` / `es.ts` / `fr.ts` — 各语言目录，`Catalog<typeof zh>` 类型强制 key 与 zh 完全对齐（漏译编译不过，parity 测试兜底：遍历全部 7 目录，key 集合与 zh 全等、值非空）。
-- `index.ts` — 运行时：`t(key, params?)`、`getLang()/setLang()`（localStorage `sa.lang`，默认 `zh`）、`onLangChange()`、`LANGS` 注册表（设置页语言组按此顺序渲染：zh、zh-TW、ja、ko、en、es、fr，label 为语言自称）、日期本地化辅助（`WEEKDAYS`/`MONTHS` 周日起始 7 项 + 12 月名 ×7 语言、`fmtDateLabel` 按语言习惯排版：zh `11月10日 周二（明天）`、zhtw `11月10日 週二（明天）`、ja `11/10 火（明日）`、ko `11/10 화 (내일)`、en `11/10 Tue (tomorrow)`、es/fr 日用月前 `10/11 mar (mañana)`）。
+## 许可
 
-语言入口在 **设置页**（`#/settings`，桌面左导航底部 / 移动「更多」sheet）；切换后当前视图、外壳导航、聊天面板立即重渲染并持久化。
-
-不翻译的数据边界：用户输入的一切内容（格子、清单、项目文本、change summary）、agent 回复正文、服务端 preview 标签。文案白名单：品牌名 SerAI Agenda、年历迷你月的英文月名副标题（装饰）、纸本模板标签 `TO DO LIST`（zh/zh-TW 保留英文原样，ja 作「TO DO リスト」，ko/es/fr 本地化）。
-
-### 加第八种语言（三步）
-
-1. 复制 `en.ts` → `xx.ts`（结构 = `zh.ts`），把值翻译成目标语言；在 `index.ts` 的 `Lang` 联合类型与 `CATALOGS` 注册。
-2. 在 `index.ts` 的 `LANGS` 加 `{ code: 'xx', label: '自称' }`（label 用语言自称，不翻译；设置页自动列出）。
-3. 补 `WEEKDAYS.xx`（周日起始 7 项）与 `MONTHS.xx`（12 项）数组；`fmtDateLabel` 加该语言的排版分支（`FULLWIDTH` 集合决定是否用全角括号）。
-
-跑 `pnpm test`——`i18n.parity` 会遍历全部语言校验 key 集合与 zh 完全一致、值非空。
+Private — © wuchichiumike。本仓库为个人自托管项目，暂不开放许可。
