@@ -38,6 +38,7 @@ const EnvSchema = z.object({
   PUBLIC_ORIGINS: z.string().default('https://agenda.serainetwork.com'),
   USERNAME: z.string().min(1),
   PASSWORD: z.string().min(1),
+  PASSWORD_MIN_LEN: z.enum(['7', '8']).default('8'),
   AGENT_USERNAME: z.string().default(''),
   AGENT_PASSWORD: z.string().default(''),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
@@ -91,8 +92,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (!/^[a-z0-9._-]{2,32}$/.test(username)) {
     throw new Error('USERNAME 不合法：需匹配 ^[a-z0-9._-]{2,32}$（trim + 小写后）');
   }
-  if (e.PASSWORD.length < 8) {
-    throw new Error('PASSWORD 长度不足 8');
+  if (e.PASSWORD.length < Number(e.PASSWORD_MIN_LEN)) {
+    throw new Error('PASSWORD 长度不足（检查 PASSWORD_MIN_LEN）');
   }
 
   const agentU = e.AGENT_USERNAME.trim().toLowerCase();

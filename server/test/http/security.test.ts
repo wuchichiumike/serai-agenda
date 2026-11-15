@@ -400,4 +400,37 @@ describe('配置校验错误去值化（P2-4）', () => {
     expect(msg).toContain('AGENT_PASSWORD');
     expect(msg).not.toContain(canary);
   });
-});
+
+  it('PASSWORD 默认门槛：7 位被拒，8 位通过', () => {
+    const msg = messageOf(() => loadConfig(envWith({ PASSWORD: 'abc1234' })));
+    expect(msg).toContain('PASSWORD');
+    expect(() => loadConfig(envWith({ PASSWORD: 'abcd1234' }))).not.toThrow();
+  });
+
+  it('PASSWORD_MIN_LEN=7：6 位被拒，7 位通过', () => {
+    const msg = messageOf(() =>
+      loadConfig(envWith({ PASSWORD: 'abc123', PASSWORD_MIN_LEN: '7' })),
+    );
+    expect(msg).toContain('PASSWORD');
+    expect(() =>
+      loadConfig(envWith({ PASSWORD: 'abc1234', PASSWORD_MIN_LEN: '7' })),
+    ).not.toThrow();
+  });
+
+  it('PASSWORD_MIN_LEN 非法值：报变量名', () => {
+    const msg = messageOf(() => loadConfig(envWith({ PASSWORD_MIN_LEN: '6' })));
+    expect(msg).toContain('PASSWORD_MIN_LEN');
+  });
+
+  it('PASSWORD_MIN_LEN=7 时 AGENT_PASSWORD 门槛不放宽：7 位仍被拒', () => {
+    const msg = messageOf(() =>
+      loadConfig(
+        envWith({
+          PASSWORD_MIN_LEN: '7',
+          AGENT_USERNAME: 'botuser',
+          AGENT_PASSWORD: 'abc1234',
+        }),
+      ),
+    );
+    expect(msg).toContain('AGENT_PASSWORD');
+  });});
